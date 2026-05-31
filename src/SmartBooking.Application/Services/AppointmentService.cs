@@ -1,0 +1,658 @@
+using SmartBooking.Application.Common;
+using SmartBooking.Application.DTOs;
+using SmartBooking.Application.Exceptions;
+using SmartBooking.Application.Interfaces;
+using SmartBooking.Application.Messaging;
+using SmartBooking.Application.Models;
+using SmartBooking.Application.Requests;
+using SmartBooking.Application.Services.Interfaces;
+using SmartBooking.Core.Entities;
+using SmartBooking.Core.Interfaces;
+
+namespace SmartBooking.Application.Services;
+
+public class AppointmentService : IAppointmentService
+{
+    private readonly IAppointmentRepository _appointmentRepository;
+    private readonly IServiceRepository _serviceRepository;
+    private readonly ITechnicianRepository _technicianRepository;
+    private readonly IUserRepository _userRepository;
+    private readonly IMessagePublisher _messagePublisher;
+
+    public AppointmentService(
+        IAppointmentRepository appointmentRepository,
+        IServiceRepository serviceRepository,
+        ITechnicianRepository technicianRepository,
+        IUserRepository userRepository,
+        IMessagePublisher messagePublisher)
+    {
+        _appointmentRepository = appointmentRepository;
+        _serviceRepository = serviceRepository;
+        _technicianRepository = technicianRepository;
+        _userRepository = userRepository;
+        _messagePublisher = messagePublisher;
+    }
+
+    public async Task<PagedResult<AppointmentDto>> GetPagedAsync(
+        AppointmentFilterRequest filter,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        var queryFilter = BuildQueryFilter(filter, currentUser);
+
+        var (items, totalCount) = await _appointmentRepository.GetPagedAsync(queryFilter, cancellationToken);
+        var pageSize = queryFilter.PageSize;
+
+        return new PagedResult<AppointmentDto>
+        {
+            Items = items.Select(MapToDto).ToList(),
+            Page = queryFilter.Page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            TotalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize)
+        };
+    }
+
+    public async Task<AppointmentDetailsDto?> GetByIdAsync(
+        Guid id,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        var appointment = await _appointmentRepository.GetDetailsByIdAsync(id, cancellationToken);
+        if (appointment is null)
+        {
+            return null;
+        }
+
+        EnsureCanView(appointment, currentUser);
+        return MapToDetailsDto(appointment);
+    }
+
+    public async Task<AppointmentDetailsDto> CreateAsync(
+        CreateAppointmentRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        var customerId = await ResolveCustomerIdForCreateAsync(request, currentUser, cancellationToken);
+
+        var service = await GetActiveServiceAsync(request.ServiceId, cancellationToken);
+        ValidateStartAtInFuture(request.StartAt);
+
+        var endAt = request.StartAt.AddMinutes(service.DurationMinutes);
+
+        if (request.TechnicianId.HasValue)
+        {
+            await ValidateTechnicianAssignmentAsync(
+                request.TechnicianId.Value,
+                request.ServiceId,
+                request.StartAt,
+                endAt,
+                cancellationToken);
+        }
+
+        var appointment = new Appointment
+        {
+            Id = Guid.NewGuid(),
+            CustomerId = customerId,
+            ServiceId = request.ServiceId,
+            TechnicianId = request.TechnicianId,
+            AppointmentStatusId = AppointmentStatuses.Pending,
+            StartAt = request.StartAt,
+            EndAt = endAt,
+            Notes = request.Notes?.Trim(),
+            CreatedAt = DateTime.UtcNow
+        };
+
+        await _appointmentRepository.AddAsync(appointment, cancellationToken);
+        await _appointmentRepository.SaveChangesAsync(cancellationToken);
+
+        var created = await _appointmentRepository.GetDetailsByIdAsync(appointment.Id, cancellationToken);
+        await PublishAppointmentCreatedAsync(created!, cancellationToken);
+
+        return MapToDetailsDto(created!);
+    }
+
+    public async Task<AppointmentDetailsDto?> UpdateAsync(
+        Guid id,
+        UpdateAppointmentRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsAdmin)
+        {
+            throw new ForbiddenException("Only admins can update appointments.");
+        }
+
+        var appointment = await GetAppointmentOrThrowAsync(id, cancellationToken);
+        EnsureNotTerminal(appointment);
+
+        var newStartAt = request.StartAt ?? appointment.StartAt;
+        var newTechnicianId = request.TechnicianId ?? appointment.TechnicianId;
+        var endAt = newStartAt.AddMinutes(appointment.Service.DurationMinutes);
+
+        if (request.StartAt.HasValue)
+        {
+            ValidateStartAtInFuture(newStartAt);
+        }
+
+        if (newTechnicianId.HasValue)
+        {
+            await ValidateTechnicianAssignmentAsync(
+                newTechnicianId.Value,
+                appointment.ServiceId,
+                newStartAt,
+                endAt,
+                cancellationToken,
+                appointment.Id);
+        }
+
+        appointment.StartAt = newStartAt;
+        appointment.EndAt = endAt;
+        appointment.TechnicianId = newTechnicianId;
+
+        if (request.Notes is not null)
+        {
+            appointment.Notes = request.Notes.Trim();
+        }
+
+        appointment.UpdatedAt = DateTime.UtcNow;
+        _appointmentRepository.Update(appointment);
+        await _appointmentRepository.SaveChangesAsync(cancellationToken);
+
+        var updated = await _appointmentRepository.GetDetailsByIdAsync(id, cancellationToken);
+        return MapToDetailsDto(updated!);
+    }
+
+    public async Task<AppointmentDetailsDto?> ConfirmAsync(
+        Guid id,
+        AssignTechnicianRequest? request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsAdmin)
+        {
+            throw new ForbiddenException("Only admins can confirm appointments.");
+        }
+
+        var appointment = await GetAppointmentOrThrowAsync(id, cancellationToken);
+        ValidateStatusTransition(appointment.AppointmentStatusId, AppointmentStatuses.Confirmed);
+
+        if (request?.TechnicianId.HasValue == true)
+        {
+            await ValidateTechnicianAssignmentAsync(
+                request.TechnicianId.Value,
+                appointment.ServiceId,
+                appointment.StartAt,
+                appointment.EndAt,
+                cancellationToken,
+                appointment.Id);
+            appointment.TechnicianId = request.TechnicianId;
+        }
+
+        appointment.AppointmentStatusId = AppointmentStatuses.Confirmed;
+        appointment.ApprovedByUserId = currentUser.UserId;
+        appointment.ApprovedAt = DateTime.UtcNow;
+        appointment.UpdatedAt = DateTime.UtcNow;
+
+        _appointmentRepository.Update(appointment);
+        await _appointmentRepository.SaveChangesAsync(cancellationToken);
+
+        var updated = await _appointmentRepository.GetDetailsByIdAsync(id, cancellationToken);
+        await PublishAppointmentConfirmedAsync(updated!, cancellationToken);
+
+        return MapToDetailsDto(updated!);
+    }
+
+    public async Task<AppointmentDetailsDto?> StartAsync(
+        Guid id,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsTechnician)
+        {
+            throw new ForbiddenException("Only technicians can start appointments.");
+        }
+
+        var appointment = await GetAppointmentOrThrowAsync(id, cancellationToken);
+        var technician = await GetTechnicianForUserAsync(currentUser.UserId, cancellationToken);
+
+        if (appointment.TechnicianId != technician.Id)
+        {
+            throw new ForbiddenException("You can only start appointments assigned to you.");
+        }
+
+        ValidateStatusTransition(appointment.AppointmentStatusId, AppointmentStatuses.InProgress);
+
+        appointment.AppointmentStatusId = AppointmentStatuses.InProgress;
+        appointment.UpdatedAt = DateTime.UtcNow;
+
+        _appointmentRepository.Update(appointment);
+        await _appointmentRepository.SaveChangesAsync(cancellationToken);
+
+        var updated = await _appointmentRepository.GetDetailsByIdAsync(id, cancellationToken);
+        return MapToDetailsDto(updated!);
+    }
+
+    public async Task<AppointmentDetailsDto?> CompleteAsync(
+        Guid id,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsTechnician)
+        {
+            throw new ForbiddenException("Only technicians can complete appointments.");
+        }
+
+        var appointment = await GetAppointmentOrThrowAsync(id, cancellationToken);
+        var technician = await GetTechnicianForUserAsync(currentUser.UserId, cancellationToken);
+
+        if (appointment.TechnicianId != technician.Id)
+        {
+            throw new ForbiddenException("You can only complete appointments assigned to you.");
+        }
+
+        ValidateStatusTransition(appointment.AppointmentStatusId, AppointmentStatuses.Completed);
+
+        appointment.AppointmentStatusId = AppointmentStatuses.Completed;
+        appointment.UpdatedAt = DateTime.UtcNow;
+
+        _appointmentRepository.Update(appointment);
+        await _appointmentRepository.SaveChangesAsync(cancellationToken);
+
+        var updated = await _appointmentRepository.GetDetailsByIdAsync(id, cancellationToken);
+        await PublishAppointmentCompletedAsync(updated!, cancellationToken);
+
+        return MapToDetailsDto(updated!);
+    }
+
+    public async Task<AppointmentDetailsDto?> CancelAsync(
+        Guid id,
+        CancelAppointmentRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        var appointment = await GetAppointmentOrThrowAsync(id, cancellationToken);
+
+        if (appointment.AppointmentStatusId == AppointmentStatuses.Completed)
+        {
+            throw new ValidationException("Completed appointments cannot be cancelled.");
+        }
+
+        if (appointment.AppointmentStatusId == AppointmentStatuses.Cancelled)
+        {
+            throw new ValidationException("Appointment is already cancelled.");
+        }
+
+        if (currentUser.IsCustomer)
+        {
+            if (appointment.CustomerId != currentUser.UserId)
+            {
+                throw new ForbiddenException("You can only cancel your own appointments.");
+            }
+
+            if (appointment.AppointmentStatusId is AppointmentStatuses.InProgress or AppointmentStatuses.Completed)
+            {
+                throw new ValidationException("Customers cannot cancel appointments that are in progress or completed.");
+            }
+        }
+        else if (currentUser.IsAdmin)
+        {
+            if (appointment.AppointmentStatusId is AppointmentStatuses.Confirmed or AppointmentStatuses.InProgress
+                && string.IsNullOrWhiteSpace(request.CancellationReason))
+            {
+                throw new ValidationException("Cancellation reason is required when admin cancels a confirmed or in-progress appointment.");
+            }
+        }
+        else
+        {
+            throw new ForbiddenException("You are not allowed to cancel this appointment.");
+        }
+
+        ValidateStatusTransition(appointment.AppointmentStatusId, AppointmentStatuses.Cancelled);
+
+        appointment.AppointmentStatusId = AppointmentStatuses.Cancelled;
+        appointment.CancelledByUserId = currentUser.UserId;
+        appointment.CancelledAt = DateTime.UtcNow;
+        appointment.CancellationReason = request.CancellationReason?.Trim();
+        appointment.UpdatedAt = DateTime.UtcNow;
+
+        _appointmentRepository.Update(appointment);
+        await _appointmentRepository.SaveChangesAsync(cancellationToken);
+
+        var updated = await _appointmentRepository.GetDetailsByIdAsync(id, cancellationToken);
+        await PublishAppointmentCancelledAsync(updated!, cancellationToken);
+
+        return MapToDetailsDto(updated!);
+    }
+
+    private AppointmentQueryFilter BuildQueryFilter(AppointmentFilterRequest filter, CurrentUserContext currentUser)
+    {
+        var page = filter.Page < 1 ? 1 : filter.Page;
+        var pageSize = filter.PageSize < 1 ? 10 : filter.PageSize > 100 ? 100 : filter.PageSize;
+
+        var queryFilter = new AppointmentQueryFilter
+        {
+            Search = filter.Search,
+            ServiceId = filter.ServiceId,
+            TechnicianId = filter.TechnicianId,
+            StatusId = filter.StatusId,
+            DateFrom = filter.DateFrom,
+            DateTo = filter.DateTo,
+            PaymentStatusId = filter.PaymentStatusId,
+            Page = page,
+            PageSize = pageSize
+        };
+
+        if (currentUser.IsAdmin)
+        {
+            return queryFilter;
+        }
+
+        if (currentUser.IsCustomer)
+        {
+            queryFilter.CustomerId = currentUser.UserId;
+            return queryFilter;
+        }
+
+        if (currentUser.IsTechnician)
+        {
+            queryFilter.TechnicianUserId = currentUser.UserId;
+            return queryFilter;
+        }
+
+        throw new ForbiddenException("You are not allowed to view appointments.");
+    }
+
+    private void EnsureCanView(Appointment appointment, CurrentUserContext currentUser)
+    {
+        if (currentUser.IsAdmin)
+        {
+            return;
+        }
+
+        if (currentUser.IsCustomer && appointment.CustomerId == currentUser.UserId)
+        {
+            return;
+        }
+
+        if (currentUser.IsTechnician &&
+            appointment.Technician?.UserId == currentUser.UserId)
+        {
+            return;
+        }
+
+        throw new ForbiddenException("You are not allowed to view this appointment.");
+    }
+
+    private static void ValidateStatusTransition(int currentStatusId, int targetStatusId)
+    {
+        var allowed = (currentStatusId, targetStatusId) switch
+        {
+            (AppointmentStatuses.Pending, AppointmentStatuses.Confirmed) => true,
+            (AppointmentStatuses.Pending, AppointmentStatuses.Cancelled) => true,
+            (AppointmentStatuses.Confirmed, AppointmentStatuses.InProgress) => true,
+            (AppointmentStatuses.Confirmed, AppointmentStatuses.Cancelled) => true,
+            (AppointmentStatuses.InProgress, AppointmentStatuses.Completed) => true,
+            (AppointmentStatuses.InProgress, AppointmentStatuses.Cancelled) => true,
+            _ => false
+        };
+
+        if (!allowed)
+        {
+            throw new ValidationException($"Invalid status transition from status id {currentStatusId} to {targetStatusId}.");
+        }
+    }
+
+    private static void EnsureNotTerminal(Appointment appointment)
+    {
+        if (appointment.AppointmentStatusId is AppointmentStatuses.Completed or AppointmentStatuses.Cancelled)
+        {
+            throw new ValidationException("Cannot modify a completed or cancelled appointment.");
+        }
+    }
+
+    private static void ValidateStartAtInFuture(DateTime startAt)
+    {
+        if (startAt <= DateTime.UtcNow)
+        {
+            throw new ValidationException("StartAt must be in the future.");
+        }
+    }
+
+    private async Task<Guid> ResolveCustomerIdForCreateAsync(
+        CreateAppointmentRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken)
+    {
+        if (currentUser.IsAdmin)
+        {
+            if (!request.CustomerId.HasValue || request.CustomerId == Guid.Empty)
+            {
+                throw new ValidationException("CustomerId is required when creating an appointment as admin.");
+            }
+
+            var customer = await _userRepository.GetByIdWithRolesAsync(request.CustomerId.Value, cancellationToken);
+            if (customer is null || !customer.IsActive)
+            {
+                throw new ValidationException("Customer does not exist or is not active.");
+            }
+
+            if (!customer.UserRoles.Any(ur => ur.Role.Name == RoleNames.Customer))
+            {
+                throw new ValidationException("Selected user is not a customer.");
+            }
+
+            return request.CustomerId.Value;
+        }
+
+        if (currentUser.IsCustomer)
+        {
+            if (request.CustomerId.HasValue && request.CustomerId != currentUser.UserId)
+            {
+                throw new ForbiddenException("Customers can only create appointments for themselves.");
+            }
+
+            return currentUser.UserId;
+        }
+
+        throw new ForbiddenException("Only customers and admins can create appointments.");
+    }
+
+    private async Task<Service> GetActiveServiceAsync(Guid serviceId, CancellationToken cancellationToken)
+    {
+        var service = await _serviceRepository.GetByIdWithCategoryAsync(serviceId, cancellationToken);
+        if (service is null || !service.IsActive)
+        {
+            throw new ValidationException("Service does not exist or is not active.");
+        }
+
+        return service;
+    }
+
+    private async Task ValidateTechnicianAssignmentAsync(
+        Guid technicianId,
+        Guid serviceId,
+        DateTime startAt,
+        DateTime endAt,
+        CancellationToken cancellationToken,
+        Guid? excludeAppointmentId = null)
+    {
+        var technician = await _technicianRepository.GetByIdAsync(technicianId, cancellationToken);
+        if (technician is null || !technician.IsActive)
+        {
+            throw new ValidationException("Technician does not exist or is not active.");
+        }
+
+        if (!await _technicianRepository.OffersServiceAsync(technicianId, serviceId, cancellationToken))
+        {
+            throw new ValidationException("Technician does not offer the selected service.");
+        }
+
+        if (!await _technicianRepository.IsAvailableForSlotAsync(technicianId, startAt, endAt, cancellationToken))
+        {
+            throw new ValidationException("Technician is not available at the requested time.");
+        }
+
+        if (await _appointmentRepository.HasTechnicianOverlapAsync(technicianId, startAt, endAt, excludeAppointmentId, cancellationToken))
+        {
+            throw new ConflictException("Technician has an overlapping appointment at the requested time.");
+        }
+    }
+
+    private async Task<Appointment> GetAppointmentOrThrowAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var appointment = await _appointmentRepository.GetDetailsByIdAsync(id, cancellationToken);
+        if (appointment is null)
+        {
+            throw new NotFoundException("Appointment not found.");
+        }
+
+        return appointment;
+    }
+
+    private async Task<Technician> GetTechnicianForUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        var technician = await _technicianRepository.GetByUserIdAsync(userId, cancellationToken);
+        if (technician is null || !technician.IsActive)
+        {
+            throw new ForbiddenException("Technician profile not found or inactive.");
+        }
+
+        return technician;
+    }
+
+    private async Task PublishAppointmentCreatedAsync(Appointment appointment, CancellationToken cancellationToken)
+    {
+        await _messagePublisher.PublishAsync(new AppointmentCreatedMessage
+        {
+            UserId = appointment.CustomerId,
+            Title = "Appointment Created",
+            Message = $"Your appointment for {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC is pending confirmation.",
+            NotificationType = NotificationTypes.AppointmentCreated,
+            CreatedAt = DateTime.UtcNow,
+            RelatedEntityId = appointment.Id
+        }, cancellationToken);
+    }
+
+    private async Task PublishAppointmentConfirmedAsync(Appointment appointment, CancellationToken cancellationToken)
+    {
+        await _messagePublisher.PublishAsync(new AppointmentConfirmedMessage
+        {
+            UserId = appointment.CustomerId,
+            Title = "Appointment Confirmed",
+            Message = $"Your appointment for {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC has been confirmed.",
+            NotificationType = NotificationTypes.AppointmentConfirmed,
+            CreatedAt = DateTime.UtcNow,
+            RelatedEntityId = appointment.Id
+        }, cancellationToken);
+
+        if (appointment.Technician is not null)
+        {
+            await _messagePublisher.PublishAsync(new AppointmentConfirmedMessage
+            {
+                UserId = appointment.Technician.UserId,
+                Title = "New Assignment",
+                Message = $"You have been assigned to {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC.",
+                NotificationType = NotificationTypes.AppointmentConfirmed,
+                CreatedAt = DateTime.UtcNow,
+                RelatedEntityId = appointment.Id
+            }, cancellationToken);
+        }
+    }
+
+    private async Task PublishAppointmentCompletedAsync(Appointment appointment, CancellationToken cancellationToken)
+    {
+        await _messagePublisher.PublishAsync(new AppointmentCompletedMessage
+        {
+            UserId = appointment.CustomerId,
+            Title = "Appointment Completed",
+            Message = $"Your appointment for {appointment.Service.Name} has been completed.",
+            NotificationType = NotificationTypes.AppointmentCompleted,
+            CreatedAt = DateTime.UtcNow,
+            RelatedEntityId = appointment.Id
+        }, cancellationToken);
+    }
+
+    private async Task PublishAppointmentCancelledAsync(Appointment appointment, CancellationToken cancellationToken)
+    {
+        await _messagePublisher.PublishAsync(new AppointmentCancelledMessage
+        {
+            UserId = appointment.CustomerId,
+            Title = "Appointment Cancelled",
+            Message = $"Your appointment for {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC has been cancelled.",
+            NotificationType = NotificationTypes.AppointmentCancelled,
+            CreatedAt = DateTime.UtcNow,
+            RelatedEntityId = appointment.Id
+        }, cancellationToken);
+
+        if (appointment.Technician is not null)
+        {
+            await _messagePublisher.PublishAsync(new AppointmentCancelledMessage
+            {
+                UserId = appointment.Technician.UserId,
+                Title = "Assignment Cancelled",
+                Message = $"The appointment for {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC has been cancelled.",
+                NotificationType = NotificationTypes.AppointmentCancelled,
+                CreatedAt = DateTime.UtcNow,
+                RelatedEntityId = appointment.Id
+            }, cancellationToken);
+        }
+    }
+
+    private static AppointmentDto MapToDto(Appointment appointment)
+    {
+        return new AppointmentDto
+        {
+            Id = appointment.Id,
+            CustomerId = appointment.CustomerId,
+            CustomerName = $"{appointment.Customer.FirstName} {appointment.Customer.LastName}".Trim(),
+            CustomerEmail = appointment.Customer.Email,
+            ServiceId = appointment.ServiceId,
+            ServiceName = appointment.Service.Name,
+            TechnicianId = appointment.TechnicianId,
+            TechnicianName = appointment.Technician?.User is null
+                ? null
+                : $"{appointment.Technician.User.FirstName} {appointment.Technician.User.LastName}".Trim(),
+            AppointmentStatusId = appointment.AppointmentStatusId,
+            AppointmentStatusName = appointment.AppointmentStatus.Name,
+            StartAt = appointment.StartAt,
+            EndAt = appointment.EndAt,
+            Notes = appointment.Notes,
+            CreatedAt = appointment.CreatedAt
+        };
+    }
+
+    private static AppointmentDetailsDto MapToDetailsDto(Appointment appointment)
+    {
+        var dto = new AppointmentDetailsDto
+        {
+            Id = appointment.Id,
+            CustomerId = appointment.CustomerId,
+            CustomerName = $"{appointment.Customer.FirstName} {appointment.Customer.LastName}".Trim(),
+            CustomerEmail = appointment.Customer.Email,
+            ServiceId = appointment.ServiceId,
+            ServiceName = appointment.Service.Name,
+            TechnicianId = appointment.TechnicianId,
+            TechnicianName = appointment.Technician?.User is null
+                ? null
+                : $"{appointment.Technician.User.FirstName} {appointment.Technician.User.LastName}".Trim(),
+            AppointmentStatusId = appointment.AppointmentStatusId,
+            AppointmentStatusName = appointment.AppointmentStatus.Name,
+            StartAt = appointment.StartAt,
+            EndAt = appointment.EndAt,
+            Notes = appointment.Notes,
+            CreatedAt = appointment.CreatedAt,
+            CancellationReason = appointment.CancellationReason,
+            ApprovedByUserId = appointment.ApprovedByUserId,
+            ApprovedAt = appointment.ApprovedAt,
+            CancelledByUserId = appointment.CancelledByUserId,
+            CancelledAt = appointment.CancelledAt,
+            ServicePrice = appointment.Service.Price,
+            ServiceDurationMinutes = appointment.Service.DurationMinutes,
+            PaymentStatusId = appointment.Payment?.PaymentStatusId,
+            PaymentStatusName = appointment.Payment?.PaymentStatus.Name
+        };
+
+        return dto;
+    }
+}

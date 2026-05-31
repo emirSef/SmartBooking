@@ -1,0 +1,106 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/appointments/appointments_screen.dart';
+import '../../features/auth/providers/auth_provider.dart';
+import '../../features/dashboard/dashboard_screen.dart';
+import '../../features/reports/reports_screen.dart';
+import '../../features/services/services_screen.dart';
+import 'admin_shell.dart';
+
+class AdminHomeShell extends ConsumerWidget {
+  const AdminHomeShell({
+    super.key,
+    required this.child,
+    required this.selectedIndex,
+  });
+
+  final Widget child;
+  final int selectedIndex;
+
+  static const titles = [
+    'Dashboard',
+    'Appointments Management',
+    'Services Management',
+    'Reports & Analytics',
+  ];
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(authProvider).session;
+
+    return AdminShell(
+      title: titles[selectedIndex],
+      selectedIndex: selectedIndex,
+      userName: session?.fullName ?? 'Admin',
+      onDestinationSelected: (index) {
+        switch (index) {
+          case 0:
+            context.go('/dashboard');
+          case 1:
+            context.go('/appointments');
+          case 2:
+            context.go('/services');
+          case 3:
+            context.go('/reports');
+        }
+      },
+      onLogout: () async {
+        await ref.read(authProvider.notifier).logout();
+        if (context.mounted) {
+          context.go('/login');
+        }
+      },
+      child: child,
+    );
+  }
+}
+
+class DashboardShellPage extends StatelessWidget {
+  const DashboardShellPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const AdminHomeShell(
+      selectedIndex: 0,
+      child: DashboardScreen(),
+    );
+  }
+}
+
+class AppointmentsShellPage extends StatelessWidget {
+  const AppointmentsShellPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const AdminHomeShell(
+      selectedIndex: 1,
+      child: AppointmentsScreen(),
+    );
+  }
+}
+
+class ServicesShellPage extends StatelessWidget {
+  const ServicesShellPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const AdminHomeShell(
+      selectedIndex: 2,
+      child: ServicesScreen(),
+    );
+  }
+}
+
+class ReportsShellPage extends StatelessWidget {
+  const ReportsShellPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const AdminHomeShell(
+      selectedIndex: 3,
+      child: ReportsScreen(),
+    );
+  }
+}

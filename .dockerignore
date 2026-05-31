@@ -1,0 +1,14 @@
+**/.git
+**/.vs
+**/.vscode
+**/.idea
+**/bin
+**/obj
+**/*.user
+**/*.suo
+**/TestResults
+**/.env
+**/agent-tools
+**/terminals
+**/*.md
+!README.md
