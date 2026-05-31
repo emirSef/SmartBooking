@@ -38,6 +38,8 @@ Flutter Mobile (Customer)─┘         │
 
 Default API URL: **http://localhost:5017** · Swagger: **http://localhost:5017/swagger**
 
+**Database name (RS2):** `200104` (student index number without IB prefix). Local development uses LocalDB; Docker uses SQL Server with the same database name via `MSSQL_DATABASE` in `.env`.
+
 ---
 
 ## Requirements
@@ -139,7 +141,7 @@ $password = (Get-Content .env | Where-Object { $_ -match '^MSSQL_SA_PASSWORD=' }
 dotnet ef database update `
   --project src/SmartBooking.Infrastructure `
   --startup-project src/SmartBooking.API `
-  --connection "Server=localhost,1433;Database=SmartBooking;User Id=sa;Password=$password;TrustServerCertificate=True;Encrypt=False"
+  --connection "Server=localhost,1433;Database=200104;User Id=sa;Password=$password;TrustServerCertificate=True;Encrypt=False"
 ```
 
 | Service | URL |
@@ -288,6 +290,7 @@ Login/register · Home · Services · Booking · Bookings · Chatbot · Payments
 - **Recommendations:** Rule-based scoring, not machine learning — see [recommender-dokumentacija.md](./recommender-dokumentacija.md)
 - **Profile API:** Edit profile / change password use local persistence where backend endpoints are not exposed
 - **Mobile API URL:** Emulator `http://10.0.2.2:5017` · Desktop `http://localhost:5017`
+- **Database name:** `200104` (RS2 requirement). The legacy `SmartBooking` database can be removed manually after confirming `200104` works.
 - **Release ZIP** contains client binaries only; run backend from source or Docker
 
 ---

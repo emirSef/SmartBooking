@@ -49,6 +49,15 @@ This document summarizes the delivered system for evaluators, maintainers, and f
 - **Desktop:** Dashboard, appointments, services, reports, reference data CRUD
 - **Mobile:** Auth, home, services, booking, bookings, chatbot, payments, Stripe checkout, profile
 
+## Database
+
+**Database name (RS2):** `200104` (student index number without IB prefix).
+
+- Local development: `(localdb)\mssqllocaldb` with database `200104`
+- Docker: SQL Server on port `1433`, database `200104` (override with `MSSQL_DATABASE` in `.env`)
+
+The previous `SmartBooking` database is not removed automatically; delete it manually after verifying the new database works.
+
 ## Secrets handling
 
 Secrets are **not** in Git. Configure locally:
