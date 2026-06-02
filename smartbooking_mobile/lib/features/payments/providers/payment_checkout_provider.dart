@@ -27,7 +27,7 @@ class PaymentCheckoutState {
   const PaymentCheckoutState({
     this.appointment,
     this.payment,
-    this.isLoading = false,
+    this.isLoading = true,
     this.isSubmitting = false,
     this.errorMessage,
     this.selectedMethod = CheckoutPaymentMethod.stripeSandbox,
@@ -200,6 +200,14 @@ class PaymentCheckoutNotifier extends StateNotifier<PaymentCheckoutState> {
     if (!StripeConfig.isConfigured) {
       state = state.copyWith(isSubmitting: false);
       return CheckoutSubmitResult.stripeDemoNotice;
+    }
+
+    if (!StripeConfig.isInitialized) {
+      final initialized = await StripeConfig.initialize();
+      if (!initialized) {
+        state = state.copyWith(isSubmitting: false);
+        return CheckoutSubmitResult.stripeDemoNotice;
+      }
     }
 
     await _ensurePaymentExists();

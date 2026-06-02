@@ -6,7 +6,9 @@ import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/app_ui.dart';
 import '../auth/providers/auth_provider.dart';
 import 'data/profile_preferences.dart';
+import 'providers/avatar_provider.dart';
 import 'providers/profile_provider.dart';
+import '../../shared/widgets/user_avatar.dart';
 import 'widgets/account_details_card.dart';
 import 'widgets/notification_settings_card.dart';
 import 'widgets/payment_history_card.dart';
@@ -81,6 +83,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       return;
     }
 
+    await ref.read(avatarPathProvider.notifier).remove();
     await ref.read(profilePreferencesProvider).clear();
     await ref.read(authProvider.notifier).logout();
     if (mounted) {
@@ -129,6 +132,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       email: email,
                       phone: _resolvePhone(prefs),
                       initial: initial,
+                      onChangeAvatar: () => showAvatarPickerSheet(context, ref),
                     ),
                     const SizedBox(height: AppSpacing.section),
                     ProfileStatsGrid(

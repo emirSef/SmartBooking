@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartBooking.Core.Entities;
 using SmartBooking.Core.Interfaces;
 using SmartBooking.Infrastructure.Persistence;
 
@@ -11,6 +12,41 @@ public class SearchHistoryRepository : ISearchHistoryRepository
     public SearchHistoryRepository(ApplicationDbContext context)
     {
         _context = context;
+    }
+
+    public async Task AddQueryAsync(
+        Guid userId,
+        string query,
+        CancellationToken cancellationToken = default)
+    {
+        var normalized = query.Trim();
+        if (normalized.Length < 2)
+        {
+            return;
+        }
+
+        var duplicateExists = await _context.SearchHistories
+            .AnyAsync(
+                s => s.UserId == userId &&
+                     s.SearchQuery.ToLower() == normalized.ToLower(),
+                cancellationToken);
+
+        if (duplicateExists)
+        {
+            return;
+        }
+
+        await _context.SearchHistories.AddAsync(
+            new SearchHistory
+            {
+                Id = Guid.NewGuid(),
+                UserId = userId,
+                SearchQuery = normalized,
+                CreatedAt = DateTime.UtcNow,
+            },
+            cancellationToken);
+
+        await _context.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<string>> GetRecentQueriesByUserIdAsync(

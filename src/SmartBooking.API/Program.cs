@@ -2,10 +2,13 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
+using SmartBooking.API;
 using SmartBooking.API.Middleware;
 using SmartBooking.Application;
 using SmartBooking.Application.Settings;
 using SmartBooking.Infrastructure;
+
+DotEnvLoader.LoadFromRepositoryRoot();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -61,6 +64,13 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 var app = builder.Build();
+
+if (app.Environment.IsDevelopment())
+{
+    var stripeConfigured = !string.IsNullOrWhiteSpace(
+        app.Configuration.GetSection(StripeSettings.SectionName).Get<StripeSettings>()?.SecretKey);
+    app.Logger.LogInformation("Stripe sandbox configured: {StripeConfigured}", stripeConfigured);
+}
 
 if (app.Environment.IsDevelopment())
 {

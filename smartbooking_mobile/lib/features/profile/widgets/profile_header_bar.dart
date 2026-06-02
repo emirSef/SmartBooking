@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_ui.dart';
+import '../../../shared/widgets/user_avatar.dart';
 
-class ProfileHeaderBar extends StatelessWidget {
+class ProfileHeaderBar extends ConsumerWidget {
   const ProfileHeaderBar({
     super.key,
     required this.initial,
@@ -12,7 +14,7 @@ class ProfileHeaderBar extends StatelessWidget {
   final String initial;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(AppSpacing.page, 8, 12, 12),
@@ -29,17 +31,9 @@ class ProfileHeaderBar extends StatelessWidget {
                 ),
           ),
           const Spacer(),
-          CircleAvatar(
+          UserAvatar(
+            initial: initial,
             radius: 18,
-            backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.12),
-            child: Text(
-              initial,
-              style: const TextStyle(
-                color: AppTheme.primaryBlue,
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-              ),
-            ),
           ),
           const SizedBox(width: 4),
         ],

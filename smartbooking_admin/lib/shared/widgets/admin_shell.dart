@@ -25,6 +25,7 @@ class AdminShell extends StatelessWidget {
     _NavItem(icon: Icons.event_note_outlined, label: 'Appointments'),
     _NavItem(icon: Icons.build_circle_outlined, label: 'Services'),
     _NavItem(icon: Icons.assessment_outlined, label: 'Reports'),
+    _NavItem(icon: Icons.library_books_outlined, label: 'Reference Data'),
   ];
 
   @override

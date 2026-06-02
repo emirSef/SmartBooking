@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/appointments/appointments_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/dashboard/dashboard_screen.dart';
+import '../../features/reference_data/reference_data_screen.dart';
 import '../../features/reports/reports_screen.dart';
 import '../../features/services/services_screen.dart';
 import 'admin_shell.dart';
@@ -24,6 +25,7 @@ class AdminHomeShell extends ConsumerWidget {
     'Appointments Management',
     'Services Management',
     'Reports & Analytics',
+    'Reference Data',
   ];
 
   @override
@@ -44,6 +46,8 @@ class AdminHomeShell extends ConsumerWidget {
             context.go('/services');
           case 3:
             context.go('/reports');
+          case 4:
+            context.go('/reference-data');
         }
       },
       onLogout: () async {
@@ -101,6 +105,18 @@ class ReportsShellPage extends StatelessWidget {
     return const AdminHomeShell(
       selectedIndex: 3,
       child: ReportsScreen(),
+    );
+  }
+}
+
+class ReferenceDataShellPage extends StatelessWidget {
+  const ReferenceDataShellPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const AdminHomeShell(
+      selectedIndex: 4,
+      child: ReferenceDataScreen(),
     );
   }
 }

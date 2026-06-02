@@ -14,6 +14,13 @@ class StripeCheckoutService {
       throw StripeCheckoutException(PaymentDemoMessages.stripeNotConfigured);
     }
 
+    if (!StripeConfig.isInitialized) {
+      final initialized = await StripeConfig.initialize();
+      if (!initialized) {
+        throw StripeCheckoutException(PaymentDemoMessages.stripeNotConfigured);
+      }
+    }
+
     await Stripe.instance.initPaymentSheet(
       paymentSheetParameters: SetupPaymentSheetParameters(
         paymentIntentClientSecret: clientSecret,

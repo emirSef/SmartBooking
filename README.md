@@ -78,7 +78,7 @@ dotnet ef database update \
   --startup-project src/SmartBooking.API
 ```
 
-Configure connection string, JWT, RabbitMQ, and Stripe via environment variables, user secrets, or `.env` (Docker). See [Secrets](#secrets--environment-variables).
+Configure connection string, JWT, RabbitMQ, and Stripe via environment variables, user secrets, or `.env`. When running `dotnet run` locally, the API loads `.env` from the repository root automatically (see `DotEnvLoader.cs`). Docker Compose uses the same `.env` file. See [Secrets](#secrets--environment-variables).
 
 ---
 

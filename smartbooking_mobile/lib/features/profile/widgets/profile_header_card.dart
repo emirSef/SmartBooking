@@ -1,25 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_ui.dart';
+import '../../../shared/widgets/user_avatar.dart';
 
-class ProfileHeaderCard extends StatelessWidget {
+class ProfileHeaderCard extends ConsumerWidget {
   const ProfileHeaderCard({
     super.key,
     required this.fullName,
     required this.email,
     required this.phone,
     required this.initial,
+    required this.onChangeAvatar,
   });
 
   final String fullName;
   final String email;
   final String phone;
   final String initial;
+  final VoidCallback onChangeAvatar;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -50,17 +54,11 @@ class ProfileHeaderCard extends StatelessWidget {
               ),
               Positioned(
                 bottom: -36,
-                child: CircleAvatar(
+                child: UserAvatar(
+                  initial: initial,
                   radius: 36,
-                  backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.12),
-                  child: Text(
-                    initial,
-                    style: const TextStyle(
-                      color: AppTheme.primaryBlue,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 28,
-                    ),
-                  ),
+                  showEditBadge: true,
+                  onTap: onChangeAvatar,
                 ),
               ),
             ],

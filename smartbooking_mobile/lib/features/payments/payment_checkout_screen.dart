@@ -124,12 +124,11 @@ class _CheckoutBody extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (state.isLoading && state.appointment == null) {
+    if (state.isLoading || state.appointment == null) {
+      if (state.errorMessage != null && !state.isLoading) {
+        return AppErrorState(message: state.errorMessage!, onRetry: onRetry);
+      }
       return const AppLoadingState();
-    }
-
-    if (state.errorMessage != null && state.appointment == null) {
-      return AppErrorState(message: state.errorMessage!, onRetry: onRetry);
     }
 
     final appointment = state.appointment!;

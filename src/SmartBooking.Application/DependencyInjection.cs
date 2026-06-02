@@ -14,6 +14,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationService, NotificationService>();
         services.AddScoped<INotificationIngestService, NotificationIngestService>();
         services.AddScoped<IRecommendationService, RecommendationService>();
+        services.AddScoped<ISearchHistoryService, SearchHistoryService>();
         services.AddScoped<IChatService, ChatService>();
         services.AddScoped<IChatAssistantService, ChatAssistantService>();
         services.AddScoped<IAuthService, AuthService>();
@@ -23,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<IReportService, ReportService>();
         services.AddScoped<IStripePaymentService, StripePaymentService>();
         services.AddScoped<ILookupService, LookupService>();
+        services.AddScoped<ICityService, CityService>();
         return services;
     }
 }

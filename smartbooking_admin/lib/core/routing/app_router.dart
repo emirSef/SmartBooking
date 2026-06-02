@@ -51,6 +51,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/reports',
         builder: (context, state) => const ReportsShellPage(),
       ),
+      GoRoute(
+        path: '/reference-data',
+        builder: (context, state) => const ReferenceDataShellPage(),
+      ),
     ],
   );
 });

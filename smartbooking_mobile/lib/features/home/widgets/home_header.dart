@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_ui.dart';
+import '../../../shared/widgets/user_avatar.dart';
 
-class HomeHeader extends StatelessWidget {
+class HomeHeader extends ConsumerWidget {
   const HomeHeader({
     super.key,
     required this.firstName,
@@ -12,7 +14,9 @@ class HomeHeader extends StatelessWidget {
   final String firstName;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final initial = firstName.isNotEmpty ? firstName[0].toUpperCase() : '?';
+
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(AppSpacing.page, 8, 12, 12),
@@ -39,17 +43,9 @@ class HomeHeader extends StatelessWidget {
             color: AppTheme.textPrimary,
             visualDensity: VisualDensity.compact,
           ),
-          CircleAvatar(
+          UserAvatar(
+            initial: initial,
             radius: 18,
-            backgroundColor: AppTheme.primaryBlue.withValues(alpha: 0.12),
-            child: Text(
-              firstName.isNotEmpty ? firstName[0].toUpperCase() : '?',
-              style: const TextStyle(
-                color: AppTheme.primaryBlue,
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-              ),
-            ),
           ),
           const SizedBox(width: 4),
         ],

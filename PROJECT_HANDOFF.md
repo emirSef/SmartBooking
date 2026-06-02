@@ -46,8 +46,8 @@ This document summarizes the delivered system for evaluators, maintainers, and f
 ## Functional scope (completed)
 
 - **Backend:** Auth, services, appointments, payments (Stripe), reviews, notifications, recommendations, chatbot, dashboard, reports (PDF)
-- **Desktop:** Dashboard, appointments, services, reports, reference data CRUD
-- **Mobile:** Auth, home, services, booking, bookings, chatbot, payments, Stripe checkout, profile
+- **Desktop:** Dashboard, appointments, services, reports, reference data CRUD (categories + cities)
+- **Mobile:** Auth, home, services, booking, bookings, chatbot, payments, Stripe checkout, profile (avatar, search history)
 
 ## Database
 
@@ -72,7 +72,7 @@ For RS2 submission, provide secrets separately in a **password-protected** archi
 
 1. Clone repository
 2. Create `.env` from `.env.example` and add your Stripe test keys
-3. `docker compose up --build` **or** run API + SQL Server locally
+3. `docker compose up --build` **or** run `dotnet run` in `src/SmartBooking.API` (loads `.env` automatically)
 4. Apply migrations if needed
 5. Run desktop: `flutter run -d windows --dart-define=API_BASE_URL=http://localhost:5017`
 6. Run mobile emulator with `API_BASE_URL=http://10.0.2.2:5017`

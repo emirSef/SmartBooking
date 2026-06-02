@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/core_providers.dart';
+import '../data/search_history_repository.dart';
 import '../data/services_repository.dart';
 import '../models/service_models.dart';
+
+final searchHistoryRepositoryProvider = Provider<SearchHistoryRepository>((ref) {
+  return SearchHistoryRepository(ref.watch(apiClientProvider));
+});
 
 final servicesRepositoryProvider = Provider<ServicesRepository>((ref) {
   return ServicesRepository(ref.watch(apiClientProvider));
@@ -50,10 +57,19 @@ class ServicesState {
 }
 
 class ServicesNotifier extends StateNotifier<ServicesState> {
-  ServicesNotifier(this._repository, {String? initialCategoryName})
-      : super(ServicesState(initialCategoryName: initialCategoryName));
+  ServicesNotifier(
+    this._repository,
+    this._searchHistoryRepository, {
+    String? initialCategoryName,
+  }) : super(ServicesState(initialCategoryName: initialCategoryName));
 
   final ServicesRepository _repository;
+  final SearchHistoryRepository _searchHistoryRepository;
+  Timer? _searchDebounce;
+
+  void dispose() {
+    _searchDebounce?.cancel();
+  }
 
   Future<void> loadServices() async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -96,6 +112,20 @@ class ServicesNotifier extends StateNotifier<ServicesState> {
   void updateSearch(String search) {
     state = state.copyWith(query: state.query.copyWith(search: search));
     _applyFilters();
+    _scheduleSearchHistory(search);
+  }
+
+  void _scheduleSearchHistory(String search) {
+    _searchDebounce?.cancel();
+
+    final normalized = search.trim();
+    if (normalized.length < 2) {
+      return;
+    }
+
+    _searchDebounce = Timer(const Duration(milliseconds: 600), () {
+      unawaited(_searchHistoryRepository.recordQuery(normalized));
+    });
   }
 
   void selectCategory(String? categoryId) {
@@ -136,10 +166,13 @@ class ServicesNotifier extends StateNotifier<ServicesState> {
 final servicesProvider =
     StateNotifierProvider.family<ServicesNotifier, ServicesState, String?>(
   (ref, initialCategoryName) {
-    return ServicesNotifier(
+    final notifier = ServicesNotifier(
       ref.watch(servicesRepositoryProvider),
+      ref.watch(searchHistoryRepositoryProvider),
       initialCategoryName: initialCategoryName,
     );
+    ref.onDispose(notifier.dispose);
+    return notifier;
   },
 );
 
