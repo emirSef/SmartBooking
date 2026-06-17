@@ -15,6 +15,9 @@ public class PaymentDetailsDto
     public string PaymentStatusName { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public string Currency { get; set; } = "KM";
+    public decimal? ChargedAmount { get; set; }
+    public string? ChargedCurrency { get; set; }
+    public decimal? ExchangeRate { get; set; }
     public string? TransactionReference { get; set; }
     public string? FailureReason { get; set; }
     public string? RefundReason { get; set; }

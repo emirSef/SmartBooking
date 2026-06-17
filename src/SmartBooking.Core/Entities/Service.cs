@@ -11,6 +11,9 @@ public class Service : BaseEntity
     public int DurationMinutes { get; set; }
     public bool IsActive { get; set; } = true;
 
+    /// <summary>URL of the service image shown in lists and detail screens.</summary>
+    public string? ImageUrl { get; set; }
+
     public ServiceCategory ServiceCategory { get; set; } = null!;
     public ICollection<TechnicianService> TechnicianServices { get; set; } = new List<TechnicianService>();
     public ICollection<Appointment> Appointments { get; set; } = new List<Appointment>();

@@ -24,7 +24,7 @@ class BookingScreen extends ConsumerStatefulWidget {
 
 class _BookingScreenState extends ConsumerState<BookingScreen> {
   late DateTime _selectedDate;
-  String? _selectedTimeSlot;
+  AvailableSlot? _selectedSlot;
   final _notesController = TextEditingController();
   String? _validationError;
 
@@ -33,11 +33,19 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     super.initState();
     final tomorrow = DateTime.now().add(const Duration(days: 1));
     _selectedDate = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
-    _selectedTimeSlot = bookingTimeSlots.first;
 
     Future.microtask(() {
       ref.read(serviceDetailsProvider(widget.serviceId).notifier).loadService();
+      _loadAvailability();
     });
+  }
+
+  void _loadAvailability() {
+    _selectedSlot = null;
+    ref.read(availabilityProvider.notifier).load(
+          serviceId: widget.serviceId,
+          date: _selectedDate,
+        );
   }
 
   @override
@@ -63,6 +71,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         _selectedDate = DateTime(picked.year, picked.month, picked.day);
         _validationError = null;
       });
+      _loadAvailability();
     }
   }
 
@@ -72,12 +81,11 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       return 'Service details are still loading.';
     }
 
-    if (_selectedTimeSlot == null || _selectedTimeSlot!.isEmpty) {
-      return 'Please select a time slot.';
+    if (_selectedSlot == null) {
+      return 'Please select one of the available time slots.';
     }
 
-    final startAt = combineDateAndTimeSlot(_selectedDate, _selectedTimeSlot!);
-    if (!startAt.isAfter(DateTime.now())) {
+    if (!_selectedSlot!.startAt.isAfter(DateTime.now().toUtc())) {
       return 'Appointment time must be in the future.';
     }
 
@@ -94,9 +102,16 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     setState(() => _validationError = null);
     ref.read(bookingSubmitProvider.notifier).clearError();
 
+    final slot = _selectedSlot!;
+    if (slot.technicians.isEmpty) {
+      setState(() => _validationError = 'Please select one of the available time slots.');
+      return;
+    }
+
     final request = CreateAppointmentRequest(
       serviceId: widget.serviceId,
-      startAt: combineDateAndTimeSlot(_selectedDate, _selectedTimeSlot!),
+      startAt: slot.startAt,
+      technicianId: slot.technicians.first.technicianId,
       notes: _notesController.text,
     );
 
@@ -140,8 +155,14 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   Widget build(BuildContext context) {
     final serviceState = ref.watch(serviceDetailsProvider(widget.serviceId));
     final submitState = ref.watch(bookingSubmitProvider);
+    final availability = ref.watch(availabilityProvider);
     final service = serviceState.service;
     final errorMessage = _validationError ?? submitState.errorMessage;
+    final canConfirmBooking = service != null &&
+        _selectedSlot != null &&
+        !availability.isLoading &&
+        availability.errorMessage == null &&
+        !submitState.isSubmitting;
 
     return Scaffold(
       backgroundColor: AppTheme.surface,
@@ -164,12 +185,74 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
                 padding: const EdgeInsets.fromLTRB(AppSpacing.page, 8, AppSpacing.page, 16),
                 child: AppPrimaryButton(
                   label: 'Confirm Booking',
-                  onPressed: submitState.isSubmitting ? null : _confirmBooking,
+                  onPressed: canConfirmBooking ? _confirmBooking : null,
                   isLoading: submitState.isSubmitting,
                   backgroundColor: AppTheme.accentPurple,
                 ),
               ),
             ),
+    );
+  }
+
+  Widget _buildSlotPicker() {
+    final availability = ref.watch(availabilityProvider);
+
+    if (availability.isLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (availability.errorMessage != null) {
+      return AppMessageCard(
+        icon: Icons.error_outline,
+        message: availability.errorMessage!,
+        actionLabel: 'Retry',
+        onAction: _loadAvailability,
+      );
+    }
+
+    if (availability.slots.isEmpty) {
+      return const AppMessageCard(
+        icon: Icons.event_busy_outlined,
+        message: 'No available slots for this date.',
+      );
+    }
+
+    final isSubmitting = ref.watch(bookingSubmitProvider).isSubmitting;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: availability.slots.map((slot) {
+            final isSelected = _selectedSlot?.startAt == slot.startAt;
+            return BookingTimeSlotChip(
+              label: slot.timeLabel,
+              isSelected: isSelected,
+              onTap: isSubmitting
+                  ? () {}
+                  : () => setState(() {
+                        _selectedSlot = slot;
+                        _validationError = null;
+                      }),
+            );
+          }).toList(),
+        ),
+        if (_selectedSlot != null && _selectedSlot!.technicians.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text(
+            'Technician: ${_selectedSlot!.technicians.first.fullName}',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppTheme.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+          ),
+        ],
+      ],
     );
   }
 
@@ -230,23 +313,15 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
           ),
           const SizedBox(height: AppSpacing.section + 4),
           const AppSectionTitle(title: 'Select Time'),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: bookingTimeSlots.map((slot) {
-              return BookingTimeSlotChip(
-                label: slot,
-                isSelected: _selectedTimeSlot == slot,
-                onTap: ref.watch(bookingSubmitProvider).isSubmitting
-                    ? () {}
-                    : () => setState(() {
-                          _selectedTimeSlot = slot;
-                          _validationError = null;
-                        }),
-              );
-            }).toList(),
+          const SizedBox(height: 4),
+          Text(
+            'Showing real free slots based on technician availability.',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: AppTheme.textMuted,
+                ),
           ),
+          const SizedBox(height: 10),
+          _buildSlotPicker(),
           const SizedBox(height: AppSpacing.section + 4),
           const AppSectionTitle(title: 'Notes (optional)'),
           const SizedBox(height: 10),

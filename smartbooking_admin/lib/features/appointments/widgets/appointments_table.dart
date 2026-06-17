@@ -17,6 +17,8 @@ class AppointmentsTable extends StatelessWidget {
     required this.onView,
     required this.onConfirm,
     required this.onCancel,
+    this.onAssignTechnician,
+    this.onReschedule,
     this.footer,
   });
 
@@ -26,10 +28,16 @@ class AppointmentsTable extends StatelessWidget {
   final ValueChanged<AppointmentListItem> onView;
   final ValueChanged<AppointmentListItem> onConfirm;
   final ValueChanged<AppointmentListItem> onCancel;
+  final ValueChanged<AppointmentListItem>? onAssignTechnician;
+  final ValueChanged<AppointmentListItem>? onReschedule;
   final Widget? footer;
 
   static const _rowHeight = 60.0;
-  static const _headerHeight = 44.0;
+  static const _cellHorizontalPadding = 12.0;
+  static const _actionsColumnWidth = 104.0;
+  static const _actionSlotSize = 32.0;
+  static const _statusColumnWidth = 100.0;
+  static const _paymentColumnWidth = 88.0;
 
   static String _formatDateTime(DateTime dateTime) {
     final date = DateFormat('MMM d, yyyy').format(dateTime.toLocal());
@@ -37,151 +45,191 @@ class AppointmentsTable extends StatelessWidget {
     return '$date • $time';
   }
 
+  Map<int, TableColumnWidth> _columnWidths() {
+    return const {
+      0: FlexColumnWidth(2.2),
+      1: FlexColumnWidth(1.4),
+      2: FlexColumnWidth(1.6),
+      3: FlexColumnWidth(1.3),
+      4: FixedColumnWidth(_statusColumnWidth),
+      5: FixedColumnWidth(_paymentColumnWidth),
+      6: FixedColumnWidth(_actionsColumnWidth),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
-    final tableTheme = Theme.of(context).dataTableTheme.copyWith(
-          dataRowMinHeight: _rowHeight,
-          dataRowMaxHeight: _rowHeight,
-          headingRowHeight: _headerHeight,
-          headingTextStyle: const TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 12,
-            color: AppTheme.textMuted,
-          ),
-          dataTextStyle: const TextStyle(
-            fontSize: 13,
-            color: AppTheme.textPrimary,
-          ),
-          dividerThickness: 1,
-          decoration: BoxDecoration(
-            border: Border.all(color: AppTheme.borderLight),
-            borderRadius: BorderRadius.circular(AppTheme.controlRadius),
-          ),
-        );
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth;
-        final hasBoundedWidth = availableWidth.isFinite && availableWidth > 0;
-        const minWidth = 980.0;
-        final tableWidth = hasBoundedWidth
-            ? (availableWidth >= minWidth ? availableWidth : minWidth)
-            : minWidth;
-        final enableHorizontalScroll =
-            hasBoundedWidth && tableWidth > availableWidth + 0.5;
-        final columnSpacing = _resolveColumnSpacing(tableWidth, 7);
-
-        Widget tableContent = SizedBox(
-          width: tableWidth,
-          child: Theme(
-            data: Theme.of(context).copyWith(dataTableTheme: tableTheme),
-            child: DataTable(
-              showCheckboxColumn: false,
-              headingRowColor: WidgetStateProperty.all(AppTheme.tableHeader),
-              columnSpacing: columnSpacing,
-              horizontalMargin: 20,
-              columns: const [
-                DataColumn(label: Text('Customer')),
-                DataColumn(label: Text('Service Type')),
-                DataColumn(label: Text('Date & Time')),
-                DataColumn(label: Text('Technician')),
-                DataColumn(label: Text('Status')),
-                DataColumn(label: Text('Payment')),
-                DataColumn(label: Text('Actions')),
-              ],
-              rows: items.map((item) {
-                final selected = item.id == selectedId;
-
-                return DataRow(
-                  selected: selected,
-                  onSelectChanged: isActionInProgress
-                      ? null
-                      : (_) => onView(item),
-                  color: WidgetStateProperty.resolveWith((states) {
-                    if (selected) {
-                      return AppTheme.primaryBlue.withValues(alpha: 0.08);
-                    }
-                    return null;
-                  }),
-                  cells: [
-                    DataCell(_CustomerCell(item: item)),
-                    DataCell(_TableCellText(item.serviceName)),
-                    DataCell(_TableCellText(_formatDateTime(item.startAt))),
-                    DataCell(
-                      _TableCellText(item.technicianName ?? 'Unassigned'),
-                    ),
-                    DataCell(
-                      AppointmentStatusChip(
-                        statusId: item.appointmentStatusId,
-                        label: item.appointmentStatusName,
-                      ),
-                    ),
-                    const DataCell(PaymentStatusChip(statusName: null)),
-                    DataCell(
-                      _AppointmentRowActions(
-                        item: item,
-                        isActionInProgress: isActionInProgress,
-                        onView: onView,
-                        onConfirm: onConfirm,
-                        onCancel: onCancel,
-                      ),
-                    ),
-                  ],
-                );
-              }).toList(),
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 20, 20, 16),
+            child: SectionHeader(
+              title: 'Appointments',
+              subtitle: 'Select a row to view details and manage bookings',
             ),
           ),
-        );
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final tableWidth = constraints.maxWidth;
 
-        if (enableHorizontalScroll) {
-          tableContent = SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            primary: false,
-            child: tableContent,
-          );
-        }
-
-        return AppCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 20, 20, 16),
-                child: SectionHeader(
-                  title: 'Appointments',
-                  subtitle: 'Select a row to view details and manage bookings',
-                ),
-              ),
-              Expanded(
-                child: Scrollbar(
+                return Scrollbar(
                   thumbVisibility: items.length > 8,
                   child: SingleChildScrollView(
                     primary: false,
-                    child: tableContent,
+                    child: SizedBox(
+                      width: tableWidth,
+                      child: Table(
+                        columnWidths: _columnWidths(),
+                        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                        border: const TableBorder(
+                          horizontalInside: BorderSide(color: AppTheme.borderLight),
+                        ),
+                        children: [
+                          _buildHeaderRow(context),
+                          ...items.map((item) => _buildDataRow(context, item)),
+                        ],
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              if (footer != null) ...[
-                const Divider(height: 1),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-                  child: footer!,
-                ),
-              ],
-            ],
+                );
+              },
+            ),
           ),
-        );
-      },
+          if (footer != null) ...[
+            const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+              child: footer!,
+            ),
+          ],
+        ],
+      ),
     );
   }
 
-  double _resolveColumnSpacing(double tableWidth, int columnCount) {
-    if (columnCount <= 1) {
-      return 24;
+  TableRow _buildHeaderRow(BuildContext context) {
+    final style = Theme.of(context).textTheme.labelLarge?.copyWith(
+          fontWeight: FontWeight.w600,
+          fontSize: 12,
+          color: AppTheme.textMuted,
+        );
+
+    Widget headerCell(String label, {bool centered = false}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: _cellHorizontalPadding,
+          vertical: 12,
+        ),
+        child: Align(
+          alignment: centered ? Alignment.center : Alignment.centerLeft,
+          child: Text(label, style: style),
+        ),
+      );
     }
-    final spread = (tableWidth - 320) / columnCount;
-    return spread.clamp(20, 72);
+
+    return TableRow(
+      decoration: const BoxDecoration(color: AppTheme.tableHeader),
+      children: [
+        headerCell('Customer'),
+        headerCell('Service Type'),
+        headerCell('Date & Time'),
+        headerCell('Technician'),
+        headerCell('Status'),
+        headerCell('Payment'),
+        headerCell('Actions', centered: true),
+      ],
+    );
+  }
+
+  TableRow _buildDataRow(BuildContext context, AppointmentListItem item) {
+    final selected = item.id == selectedId;
+
+    Widget dataCell(
+      Widget child, {
+      VoidCallback? onTap,
+      bool clipContent = false,
+    }) {
+      Widget content = SizedBox(width: double.infinity, child: child);
+      if (clipContent) {
+        content = ClipRect(child: content);
+      }
+
+      return SizedBox(
+        height: _rowHeight,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: isActionInProgress ? null : onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: _cellHorizontalPadding,
+                vertical: 10,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: content,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    void openDetails() => onView(item);
+
+    return TableRow(
+      decoration: BoxDecoration(
+        color: selected ? AppTheme.primaryBlue.withValues(alpha: 0.08) : null,
+      ),
+      children: [
+        dataCell(
+          SizedBox(width: double.infinity, child: _CustomerCell(item: item)),
+          onTap: openDetails,
+        ),
+        dataCell(_TableCellText(item.serviceName), onTap: openDetails),
+        dataCell(_TableCellText(_formatDateTime(item.startAt)), onTap: openDetails),
+        dataCell(
+          _TableCellText(item.technicianName ?? 'No technician assigned'),
+          onTap: openDetails,
+        ),
+        dataCell(
+          AppointmentStatusChip(
+            statusId: item.appointmentStatusId,
+            label: item.appointmentStatusName,
+          ),
+          onTap: openDetails,
+          clipContent: true,
+        ),
+        dataCell(
+          PaymentStatusChip(statusName: item.paymentStatusName),
+          onTap: openDetails,
+          clipContent: true,
+        ),
+        TableCell(
+          verticalAlignment: TableCellVerticalAlignment.middle,
+          child: SizedBox(
+            height: _rowHeight,
+            child: ClipRect(
+              child: Center(
+                child: _AppointmentRowActions(
+                  item: item,
+                  isActionInProgress: isActionInProgress,
+                  onView: onView,
+                  onConfirm: onConfirm,
+                  onCancel: onCancel,
+                  onAssignTechnician: onAssignTechnician,
+                  onReschedule: onReschedule,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -195,8 +243,8 @@ class _TableCellText extends StatelessWidget {
     return Text(
       text,
       maxLines: 1,
-      softWrap: false,
       overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 13, color: AppTheme.textPrimary),
     );
   }
 }
@@ -209,12 +257,10 @@ class _CustomerCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
-      mainAxisSize: MainAxisSize.min,
       children: [
         _CustomerAvatar(name: item.customerName),
         const SizedBox(width: 10),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 220),
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
@@ -223,19 +269,14 @@ class _CustomerCell extends StatelessWidget {
               Text(
                 item.customerName,
                 maxLines: 1,
-                softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
               ),
               Text(
                 item.customerEmail,
                 maxLines: 1,
-                softWrap: false,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppTheme.textMuted,
-                  fontSize: 12,
-                ),
+                style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
               ),
             ],
           ),
@@ -252,8 +293,6 @@ class _CustomerAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final initials = _initials(name);
-
     return Container(
       width: 34,
       height: 34,
@@ -263,7 +302,7 @@ class _CustomerAvatar extends StatelessWidget {
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
-        initials,
+        _initials(name),
         style: const TextStyle(
           color: Colors.white,
           fontWeight: FontWeight.w700,
@@ -292,6 +331,8 @@ class _AppointmentRowActions extends StatelessWidget {
     required this.onView,
     required this.onConfirm,
     required this.onCancel,
+    this.onAssignTechnician,
+    this.onReschedule,
   });
 
   final AppointmentListItem item;
@@ -299,34 +340,184 @@ class _AppointmentRowActions extends StatelessWidget {
   final ValueChanged<AppointmentListItem> onView;
   final ValueChanged<AppointmentListItem> onConfirm;
   final ValueChanged<AppointmentListItem> onCancel;
+  final ValueChanged<AppointmentListItem>? onAssignTechnician;
+  final ValueChanged<AppointmentListItem>? onReschedule;
+
+  bool get _isTerminal =>
+      item.appointmentStatusId == AppointmentStatuses.completed ||
+      item.appointmentStatusId == AppointmentStatuses.cancelled;
+
+  List<PopupMenuEntry<String>> _overflowMenuItems({required bool includeCancel}) {
+    final entries = <PopupMenuEntry<String>>[];
+
+    if (includeCancel && item.canCancel) {
+      entries.add(
+        const PopupMenuItem(value: 'cancel', child: Text('Cancel Appointment')),
+      );
+    }
+    if (item.canAssignTechnician && onAssignTechnician != null) {
+      entries.add(
+        const PopupMenuItem(value: 'assign', child: Text('Change Technician')),
+      );
+    }
+    if (!_isTerminal && onReschedule != null) {
+      entries.add(
+        const PopupMenuItem(value: 'reschedule', child: Text('Reschedule')),
+      );
+    }
+
+    return entries;
+  }
+
+  void _handleMenuAction(String action) {
+    switch (action) {
+      case 'assign':
+        onAssignTechnician?.call(item);
+      case 'reschedule':
+        onReschedule?.call(item);
+      case 'cancel':
+        onCancel(item);
+    }
+  }
+
+  Widget _compactActionRow(List<Widget?> slots) {
+    assert(slots.length == 3);
+    return SizedBox(
+      width: AppointmentsTable._actionsColumnWidth,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final slot in slots) _actionSlot(slot),
+        ],
+      ),
+    );
+  }
+
+  Widget _actionSlot(Widget? child) {
+    return SizedBox(
+      width: AppointmentsTable._actionSlotSize,
+      height: AppointmentsTable._actionSlotSize,
+      child: child ?? const SizedBox.shrink(),
+    );
+  }
+
+  Widget _viewButton() {
+    return _TableActionButton(
+      tooltip: 'View details',
+      icon: Icons.visibility_outlined,
+      color: AppTheme.textSecondary,
+      onPressed: isActionInProgress ? null : () => onView(item),
+    );
+  }
+
+  Widget _confirmButton() {
+    return _TableActionButton(
+      tooltip: 'Confirm appointment',
+      icon: Icons.check_circle_outline,
+      color: AppTheme.primaryBlue,
+      onPressed: isActionInProgress ? null : () => onConfirm(item),
+    );
+  }
+
+  Widget _cancelButton() {
+    return _TableActionButton(
+      tooltip: 'Cancel appointment',
+      icon: Icons.cancel_outlined,
+      color: AppTheme.danger,
+      onPressed: isActionInProgress ? null : () => onCancel(item),
+    );
+  }
+
+  Widget _moreMenuButton(List<PopupMenuEntry<String>> menuItems) {
+    return Tooltip(
+      message: 'More actions',
+      child: PopupMenuButton<String>(
+        enabled: !isActionInProgress,
+        padding: EdgeInsets.zero,
+        offset: const Offset(0, 32),
+        constraints: const BoxConstraints(
+          maxWidth: AppointmentsTable._actionSlotSize,
+          maxHeight: AppointmentsTable._actionSlotSize,
+          minWidth: AppointmentsTable._actionSlotSize,
+          minHeight: AppointmentsTable._actionSlotSize,
+        ),
+        iconSize: 18,
+        splashRadius: 16,
+        style: IconButton.styleFrom(
+          minimumSize: const Size(
+            AppointmentsTable._actionSlotSize,
+            AppointmentsTable._actionSlotSize,
+          ),
+          maximumSize: const Size(
+            AppointmentsTable._actionSlotSize,
+            AppointmentsTable._actionSlotSize,
+          ),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+        ),
+        icon: Icon(
+          Icons.more_horiz_rounded,
+          size: 18,
+          color: isActionInProgress ? AppTheme.textHint : AppTheme.textSecondary,
+        ),
+        onSelected: _handleMenuAction,
+        itemBuilder: (context) => menuItems,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _TableActionButton(
-          tooltip: 'View details',
-          icon: Icons.visibility_outlined,
-          color: AppTheme.textSecondary,
-          onPressed: isActionInProgress ? null : () => onView(item),
-        ),
-        if (item.canConfirm)
-          _TableActionButton(
-            tooltip: 'Confirm appointment',
-            icon: Icons.check_circle_outline,
-            color: AppTheme.primaryBlue,
-            onPressed: isActionInProgress ? null : () => onConfirm(item),
-          ),
-        if (item.canCancel)
-          _TableActionButton(
-            tooltip: 'Cancel appointment',
-            icon: Icons.cancel_outlined,
-            color: AppTheme.danger,
-            onPressed: isActionInProgress ? null : () => onCancel(item),
-          ),
-      ],
-    );
+    final view = _viewButton();
+
+    if (item.canConfirm) {
+      final overflowMenu = _overflowMenuItems(includeCancel: false);
+      if (overflowMenu.isEmpty) {
+        return _compactActionRow([
+          view,
+          _confirmButton(),
+          item.canCancel ? _cancelButton() : null,
+        ]);
+      }
+
+      return _compactActionRow([
+        view,
+        _confirmButton(),
+        _moreMenuButton([
+          if (item.canCancel)
+            const PopupMenuItem(value: 'cancel', child: Text('Cancel Appointment')),
+          ...overflowMenu,
+        ]),
+      ]);
+    }
+
+    if (_isTerminal) {
+      return _compactActionRow([view, null, null]);
+    }
+
+    final overflowMenu = _overflowMenuItems(includeCancel: true);
+    final inlineCancel = item.canCancel;
+    final menuWithoutCancel = _overflowMenuItems(includeCancel: false);
+
+    if (inlineCancel && menuWithoutCancel.isEmpty) {
+      return _compactActionRow([view, _cancelButton(), null]);
+    }
+
+    if (inlineCancel && menuWithoutCancel.isNotEmpty) {
+      return _compactActionRow([
+        view,
+        _cancelButton(),
+        _moreMenuButton(menuWithoutCancel),
+      ]);
+    }
+
+    if (overflowMenu.isNotEmpty) {
+      return _compactActionRow([view, null, _moreMenuButton(overflowMenu)]);
+    }
+
+    return _compactActionRow([view, null, null]);
   }
 }
 
@@ -352,9 +543,24 @@ class _TableActionButton extends StatelessWidget {
         icon: Icon(icon, size: 18),
         color: color,
         visualDensity: VisualDensity.compact,
-        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+        constraints: const BoxConstraints(
+          minWidth: AppointmentsTable._actionSlotSize,
+          minHeight: AppointmentsTable._actionSlotSize,
+          maxWidth: AppointmentsTable._actionSlotSize,
+          maxHeight: AppointmentsTable._actionSlotSize,
+        ),
         padding: EdgeInsets.zero,
+        splashRadius: 16,
         style: IconButton.styleFrom(
+          minimumSize: const Size(
+            AppointmentsTable._actionSlotSize,
+            AppointmentsTable._actionSlotSize,
+          ),
+          maximumSize: const Size(
+            AppointmentsTable._actionSlotSize,
+            AppointmentsTable._actionSlotSize,
+          ),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(8),
           ),

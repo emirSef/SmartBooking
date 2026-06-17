@@ -33,6 +33,12 @@ public interface IAppointmentService
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default);
 
+    Task<AppointmentDetailsDto?> AssignTechnicianAsync(
+        Guid id,
+        AssignTechnicianRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
+
     Task<AppointmentDetailsDto?> StartAsync(
         Guid id,
         CurrentUserContext currentUser,

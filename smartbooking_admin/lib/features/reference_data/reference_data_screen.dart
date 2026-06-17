@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../shared/widgets/admin_list_table.dart';
 import '../../shared/widgets/admin_page_layout.dart';
 import '../../shared/widgets/app_card.dart';
+import '../../shared/widgets/desktop_filter_popover.dart';
 import '../../shared/widgets/status_chip.dart';
 import '../../shared/widgets/status_views.dart';
 import 'models/reference_data_models.dart';
@@ -90,7 +94,7 @@ class _ReferenceDataScreenState extends ConsumerState<ReferenceDataScreen>
           ),
           const SizedBox(height: 8),
           Text(
-            'Manage service categories and cities used across the platform.',
+            'Manage lookup data used across services, appointments and customer profiles.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: AppTheme.textMuted,
                   fontSize: 15,
@@ -99,9 +103,16 @@ class _ReferenceDataScreenState extends ConsumerState<ReferenceDataScreen>
           const SizedBox(height: 20),
           TabBar(
             controller: _tabController,
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             labelColor: AppTheme.primaryBlue,
             unselectedLabelColor: AppTheme.textMuted,
             indicatorColor: AppTheme.primaryBlue,
+            indicatorWeight: 3,
+            labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+            unselectedLabelStyle:
+                const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            dividerColor: AppTheme.borderLight,
             tabs: const [
               Tab(text: 'Categories'),
               Tab(text: 'Cities'),
@@ -123,19 +134,67 @@ class _ReferenceDataScreenState extends ConsumerState<ReferenceDataScreen>
   }
 }
 
-class _CategoriesTab extends ConsumerWidget {
+class _CategoriesTab extends ConsumerStatefulWidget {
   const _CategoriesTab({required this.searchController});
 
   final TextEditingController searchController;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CategoriesTab> createState() => _CategoriesTabState();
+}
+
+class _CategoriesTabState extends ConsumerState<_CategoriesTab> {
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.searchController.addListener(_onSearchChanged);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    widget.searchController.removeListener(_onSearchChanged);
+    super.dispose();
+  }
+
+  void _onSearchChanged() {
+    setState(() {}); // refresh clear-icon visibility
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), _applySearch);
+  }
+
+  void _applySearch() {
+    final notifier = ref.read(categoriesProvider.notifier);
+    final query = ref.read(categoriesProvider).query;
+    notifier.applyFilters(
+      query.copyWith(search: widget.searchController.text, page: 1),
+    );
+  }
+
+  void _applyStatus(bool? value) {
+    final notifier = ref.read(categoriesProvider.notifier);
+    final query = ref.read(categoriesProvider).query;
+    notifier.applyFilters(
+      query.copyWith(isActive: value, clearActive: value == null, page: 1),
+    );
+  }
+
+  void _resetFilters() {
+    _debounce?.cancel();
+    widget.searchController.clear();
+    ref.read(categoriesProvider.notifier).applyFilters(const ReferenceQuery());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(categoriesProvider);
     final notifier = ref.read(categoriesProvider.notifier);
     final page = state.page;
 
     if (state.isLoading && page == null) {
-      return const LoadingView(message: 'Loading categories...');
+      return const LoadingView(message: 'Loading reference data...');
     }
 
     if (state.errorMessage != null && page == null) {
@@ -145,17 +204,25 @@ class _CategoriesTab extends ConsumerWidget {
       );
     }
 
+    final hasFilters = widget.searchController.text.trim().isNotEmpty ||
+        state.query.isActive != null;
+    final isEmpty = page == null || page.items.isEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ReferenceToolbar(
-          searchController: searchController,
+          searchController: widget.searchController,
           searchHint: 'Search categories...',
-          isActionInProgress: state.isActionInProgress,
-          createLabel: '+ New Category',
-          onSearch: (value) => notifier.applyFilters(
-            state.query.copyWith(search: value, page: 1),
-          ),
+          statusValue: state.query.isActive,
+          enabled: !state.isActionInProgress,
+          hasFilters: hasFilters,
+          createLabel: 'New Category',
+          createIcon: Icons.add_rounded,
+          onSearchSubmitted: _applySearch,
+          onClearSearch: () => widget.searchController.clear(),
+          onStatusChanged: _applyStatus,
+          onReset: _resetFilters,
           onCreate: () async {
             final formData = await showCategoryFormDialog(context: context);
             if (formData == null) {
@@ -168,15 +235,21 @@ class _CategoriesTab extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         Expanded(
-          child: page == null || page.items.isEmpty
-              ? const EmptyStateView(
+          child: isEmpty
+              ? EmptyStateView(
                   title: 'No categories found',
-                  message: 'Create a category or adjust your search.',
+                  message: hasFilters
+                      ? 'No records match the selected filters.'
+                      : 'Create a category to group repair services.',
                   icon: Icons.category_outlined,
                 )
-              : _ReferenceTable(
+              : _ReferenceListCard(
+                  title: 'Service Categories',
+                  subtitle: 'Manage categories used to group repair services.',
+                  count: page.totalCount,
+                  countLabel: 'categories',
                   isLoading: state.isLoading,
-                  footer: _PaginationControls(
+                  footer: AdminPaginationBar(
                     page: page.page,
                     pageSize: page.pageSize,
                     totalPages: page.totalPages,
@@ -189,6 +262,7 @@ class _CategoriesTab extends ConsumerWidget {
                   ),
                   rows: page.items.map((item) {
                     return _ReferenceRow(
+                      leadingIcon: Icons.category_rounded,
                       primary: item.name,
                       secondary: item.description,
                       isActive: item.isActive,
@@ -227,19 +301,67 @@ class _CategoriesTab extends ConsumerWidget {
   }
 }
 
-class _CitiesTab extends ConsumerWidget {
+class _CitiesTab extends ConsumerStatefulWidget {
   const _CitiesTab({required this.searchController});
 
   final TextEditingController searchController;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CitiesTab> createState() => _CitiesTabState();
+}
+
+class _CitiesTabState extends ConsumerState<_CitiesTab> {
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.searchController.addListener(_onSearchChanged);
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    widget.searchController.removeListener(_onSearchChanged);
+    super.dispose();
+  }
+
+  void _onSearchChanged() {
+    setState(() {}); // refresh clear-icon visibility
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), _applySearch);
+  }
+
+  void _applySearch() {
+    final notifier = ref.read(citiesProvider.notifier);
+    final query = ref.read(citiesProvider).query;
+    notifier.applyFilters(
+      query.copyWith(search: widget.searchController.text, page: 1),
+    );
+  }
+
+  void _applyStatus(bool? value) {
+    final notifier = ref.read(citiesProvider.notifier);
+    final query = ref.read(citiesProvider).query;
+    notifier.applyFilters(
+      query.copyWith(isActive: value, clearActive: value == null, page: 1),
+    );
+  }
+
+  void _resetFilters() {
+    _debounce?.cancel();
+    widget.searchController.clear();
+    ref.read(citiesProvider.notifier).applyFilters(const ReferenceQuery());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(citiesProvider);
     final notifier = ref.read(citiesProvider.notifier);
     final page = state.page;
 
     if (state.isLoading && page == null) {
-      return const LoadingView(message: 'Loading cities...');
+      return const LoadingView(message: 'Loading reference data...');
     }
 
     if (state.errorMessage != null && page == null) {
@@ -249,17 +371,25 @@ class _CitiesTab extends ConsumerWidget {
       );
     }
 
+    final hasFilters = widget.searchController.text.trim().isNotEmpty ||
+        state.query.isActive != null;
+    final isEmpty = page == null || page.items.isEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ReferenceToolbar(
-          searchController: searchController,
+          searchController: widget.searchController,
           searchHint: 'Search cities...',
-          isActionInProgress: state.isActionInProgress,
-          createLabel: '+ New City',
-          onSearch: (value) => notifier.applyFilters(
-            state.query.copyWith(search: value, page: 1),
-          ),
+          statusValue: state.query.isActive,
+          enabled: !state.isActionInProgress,
+          hasFilters: hasFilters,
+          createLabel: 'New City',
+          createIcon: Icons.add_rounded,
+          onSearchSubmitted: _applySearch,
+          onClearSearch: () => widget.searchController.clear(),
+          onStatusChanged: _applyStatus,
+          onReset: _resetFilters,
           onCreate: () async {
             final formData = await showCityFormDialog(
               context: context,
@@ -275,15 +405,22 @@ class _CitiesTab extends ConsumerWidget {
         ),
         const SizedBox(height: 16),
         Expanded(
-          child: page == null || page.items.isEmpty
-              ? const EmptyStateView(
+          child: isEmpty
+              ? EmptyStateView(
                   title: 'No cities found',
-                  message: 'Create a city or adjust your search.',
+                  message: hasFilters
+                      ? 'No records match the selected filters.'
+                      : 'Create a city to use during registration and profiles.',
                   icon: Icons.location_city_outlined,
                 )
-              : _ReferenceTable(
+              : _ReferenceListCard(
+                  title: 'Cities',
+                  subtitle:
+                      'Manage cities available during registration and customer profiles.',
+                  count: page.totalCount,
+                  countLabel: 'cities',
                   isLoading: state.isLoading,
-                  footer: _PaginationControls(
+                  footer: AdminPaginationBar(
                     page: page.page,
                     pageSize: page.pageSize,
                     totalPages: page.totalPages,
@@ -296,8 +433,10 @@ class _CitiesTab extends ConsumerWidget {
                   ),
                   rows: page.items.map((item) {
                     return _ReferenceRow(
+                      leadingIcon: Icons.location_city_rounded,
                       primary: item.name,
                       secondary: item.countryName,
+                      secondaryIcon: Icons.public_rounded,
                       isActive: item.isActive,
                       isActionInProgress: state.isActionInProgress,
                       onEdit: () async {
@@ -339,57 +478,148 @@ class _ReferenceToolbar extends StatelessWidget {
   const _ReferenceToolbar({
     required this.searchController,
     required this.searchHint,
-    required this.isActionInProgress,
+    required this.statusValue,
+    required this.enabled,
+    required this.hasFilters,
     required this.createLabel,
-    required this.onSearch,
+    required this.createIcon,
+    required this.onSearchSubmitted,
+    required this.onClearSearch,
+    required this.onStatusChanged,
+    required this.onReset,
     required this.onCreate,
   });
 
   final TextEditingController searchController;
   final String searchHint;
-  final bool isActionInProgress;
+  final bool? statusValue;
+  final bool enabled;
+  final bool hasFilters;
   final String createLabel;
-  final ValueChanged<String> onSearch;
+  final IconData createIcon;
+  final VoidCallback onSearchSubmitted;
+  final VoidCallback onClearSearch;
+  final ValueChanged<bool?> onStatusChanged;
+  final VoidCallback onReset;
   final VoidCallback onCreate;
+
+  String? get _statusLabel {
+    if (statusValue == null) {
+      return null;
+    }
+    return statusValue! ? 'Active' : 'Inactive';
+  }
+
+  List<FilterPopoverOption<bool?>> get _statusOptions => const [
+        FilterPopoverOption<bool?>(label: 'All', value: null),
+        FilterPopoverOption<bool?>(label: 'Active', value: true),
+        FilterPopoverOption<bool?>(label: 'Inactive', value: false),
+      ];
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: searchController,
-            onSubmitted: onSearch,
-            decoration: InputDecoration(
-              hintText: searchHint,
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.clear),
-                onPressed: () {
-                  searchController.clear();
-                  onSearch('');
-                },
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 16),
-        FilledButton(
-          onPressed: isActionInProgress ? null : onCreate,
-          child: Text(createLabel),
-        ),
-      ],
+    final hasSearch = searchController.text.isNotEmpty;
+
+    final searchField = TextField(
+      controller: searchController,
+      onSubmitted: (_) => onSearchSubmitted(),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: searchHint,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        prefixIcon: const Icon(Icons.search, size: 20),
+        prefixIconConstraints: const BoxConstraints(minWidth: 44, minHeight: 40),
+        suffixIcon: hasSearch
+            ? IconButton(
+                icon: const Icon(Icons.clear, size: 18),
+                tooltip: 'Clear search',
+                onPressed: onClearSearch,
+              )
+            : null,
+        border: const OutlineInputBorder(),
+      ),
+    );
+
+    final statusFilterButton = SizedBox(
+      width: 150,
+      child: DesktopFilterPopoverButton<bool?>(
+        placeholder: 'Status',
+        selectedLabel: _statusLabel,
+        selectedValue: statusValue,
+        isActive: statusValue != null,
+        popoverTitle: 'Status',
+        icon: Icons.toggle_on_outlined,
+        options: _statusOptions,
+        onSelected: enabled ? onStatusChanged : (_) {},
+      ),
+    );
+
+    final resetButton = TextButton(
+      onPressed: hasFilters && enabled ? onReset : null,
+      style: TextButton.styleFrom(
+        foregroundColor: AppTheme.primaryBlue,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      ),
+      child: const Text('Reset Filters'),
+    );
+
+    final createButton = FilledButton.icon(
+      onPressed: enabled ? onCreate : null,
+      icon: Icon(createIcon, size: 18),
+      label: Text(createLabel),
+      style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+    );
+
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth >= 820) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: searchField),
+                const SizedBox(width: 12),
+                statusFilterButton,
+                const SizedBox(width: 8),
+                resetButton,
+                const SizedBox(width: 12),
+                createButton,
+              ],
+            );
+          }
+          return Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(width: 260, child: searchField),
+              statusFilterButton,
+              resetButton,
+              createButton,
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
-class _ReferenceTable extends StatelessWidget {
-  const _ReferenceTable({
+class _ReferenceListCard extends StatelessWidget {
+  const _ReferenceListCard({
+    required this.title,
+    required this.subtitle,
+    required this.count,
+    required this.countLabel,
     required this.rows,
     required this.footer,
     required this.isLoading,
   });
 
+  final String title;
+  final String subtitle;
+  final int count;
+  final String countLabel;
   final List<Widget> rows;
   final Widget footer;
   final bool isLoading;
@@ -403,16 +633,61 @@ class _ReferenceTable extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: AppTheme.textMuted,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryBlue.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Text(
+                        '$count $countLabel',
+                        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                              color: AppTheme.primaryBlue,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
               Expanded(
                 child: ListView.separated(
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   itemCount: rows.length,
-                  separatorBuilder: (_, __) => const Divider(height: 24),
+                  separatorBuilder: (_, __) => const Divider(height: 1, indent: 12, endIndent: 12),
                   itemBuilder: (context, index) => rows[index],
                 ),
               ),
+              const Divider(height: 1),
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
                 child: footer,
               ),
             ],
@@ -436,116 +711,159 @@ class _ReferenceTable extends StatelessWidget {
   }
 }
 
-class _ReferenceRow extends StatelessWidget {
+class _ReferenceRow extends StatefulWidget {
   const _ReferenceRow({
+    required this.leadingIcon,
     required this.primary,
     required this.secondary,
     required this.isActive,
     required this.isActionInProgress,
     required this.onEdit,
     required this.onDelete,
+    this.secondaryIcon,
   });
 
+  final IconData leadingIcon;
   final String primary;
   final String secondary;
+  final IconData? secondaryIcon;
   final bool isActive;
   final bool isActionInProgress;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
+  State<_ReferenceRow> createState() => _ReferenceRowState();
+}
+
+class _ReferenceRowState extends State<_ReferenceRow> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                primary,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+    final hasSecondary = widget.secondary.trim().isNotEmpty;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        decoration: BoxDecoration(
+          color: _hovered ? AppTheme.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        child: Row(
+          children: [
+            Container(
+              width: 42,
+              height: 42,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: AppTheme.primaryBlue.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(11),
               ),
-              if (secondary.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  secondary,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: AppTheme.textMuted,
-                      ),
-                ),
-              ],
-            ],
-          ),
+              child: Icon(widget.leadingIcon, size: 20, color: AppTheme.primaryBlue),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.primary,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                  if (hasSecondary) ...[
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        if (widget.secondaryIcon != null) ...[
+                          Icon(widget.secondaryIcon, size: 14, color: AppTheme.textHint),
+                          const SizedBox(width: 4),
+                        ],
+                        Expanded(
+                          child: Text(
+                            widget.secondary,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: AppTheme.textMuted,
+                                ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            StatusChip(
+              label: widget.isActive ? 'Active' : 'Inactive',
+              variant: widget.isActive
+                  ? StatusChipVariant.success
+                  : StatusChipVariant.neutral,
+            ),
+            const SizedBox(width: 12),
+            _RowActionButton(
+              icon: Icons.edit_outlined,
+              tooltip: 'Edit',
+              onPressed: widget.isActionInProgress ? null : widget.onEdit,
+            ),
+            const SizedBox(width: 8),
+            _RowActionButton(
+              icon: Icons.delete_outline,
+              tooltip: 'Delete',
+              color: AppTheme.danger,
+              onPressed: widget.isActionInProgress ? null : widget.onDelete,
+            ),
+          ],
         ),
-        StatusChip(
-          label: isActive ? 'Active' : 'Inactive',
-          variant: isActive ? StatusChipVariant.success : StatusChipVariant.neutral,
-        ),
-        const SizedBox(width: 12),
-        IconButton(
-          tooltip: 'Edit',
-          onPressed: isActionInProgress ? null : onEdit,
-          icon: const Icon(Icons.edit_outlined),
-        ),
-        IconButton(
-          tooltip: 'Delete',
-          onPressed: isActionInProgress ? null : onDelete,
-          icon: const Icon(Icons.delete_outline, color: Color(0xFFDC2626)),
-        ),
-      ],
+      ),
     );
   }
 }
 
-class _PaginationControls extends StatelessWidget {
-  const _PaginationControls({
-    required this.page,
-    required this.pageSize,
-    required this.totalPages,
-    required this.totalCount,
-    required this.label,
-    required this.onPrevious,
-    required this.onNext,
+class _RowActionButton extends StatelessWidget {
+  const _RowActionButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+    this.color,
   });
 
-  final int page;
-  final int pageSize;
-  final int totalPages;
-  final int totalCount;
-  final String label;
-  final VoidCallback? onPrevious;
-  final VoidCallback? onNext;
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    final start = totalCount == 0 ? 0 : ((page - 1) * pageSize) + 1;
-    final end = (page * pageSize).clamp(0, totalCount);
+    final enabled = onPressed != null;
+    final foreground = (color ?? AppTheme.textSecondary)
+        .withValues(alpha: enabled ? 1 : 0.4);
 
-    return Row(
-      children: [
-        Text(
-          totalCount == 0
-              ? 'No $label to display'
-              : 'Showing $start to $end of $totalCount $label',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: AppTheme.textMuted,
-              ),
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(9),
+          side: const BorderSide(color: AppTheme.borderLight),
         ),
-        const Spacer(),
-        OutlinedButton.icon(
-          onPressed: onPrevious,
-          icon: const Icon(Icons.chevron_left),
-          label: const Text('Previous'),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Icon(icon, size: 18, color: foreground),
+          ),
         ),
-        const SizedBox(width: 8),
-        OutlinedButton.icon(
-          onPressed: onNext,
-          icon: const Icon(Icons.chevron_right),
-          label: const Text('Next'),
-        ),
-      ],
+      ),
     );
   }
 }

@@ -21,4 +21,23 @@ public class ChatMessageRepository : Repository<ChatMessage>, IChatMessageReposi
             .OrderBy(m => m.CreatedAt)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<(IReadOnlyList<ChatMessage> Items, int TotalCount)> GetPagedBySessionIdAsync(
+        Guid chatSessionId,
+        int page,
+        int pageSize,
+        CancellationToken cancellationToken = default)
+    {
+        var query = DbSet.Where(m => m.ChatSessionId == chatSessionId);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .OrderBy(m => m.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
 }

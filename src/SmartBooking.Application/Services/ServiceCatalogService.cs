@@ -90,6 +90,7 @@ public class ServiceCatalogService : IServiceCatalogService
             Description = request.Description?.Trim() ?? string.Empty,
             Price = request.Price,
             DurationMinutes = request.DurationMinutes,
+            ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim(),
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         };
@@ -132,6 +133,7 @@ public class ServiceCatalogService : IServiceCatalogService
         service.Description = request.Description?.Trim() ?? string.Empty;
         service.Price = request.Price;
         service.DurationMinutes = request.DurationMinutes;
+        service.ImageUrl = string.IsNullOrWhiteSpace(request.ImageUrl) ? null : request.ImageUrl.Trim();
         service.IsActive = request.IsActive;
         service.UpdatedAt = DateTime.UtcNow;
 
@@ -198,6 +200,7 @@ public class ServiceCatalogService : IServiceCatalogService
             Price = service.Price,
             DurationMinutes = service.DurationMinutes,
             IsActive = service.IsActive,
+            ImageUrl = service.ImageUrl,
             AverageRating = rating?.AverageRating,
             ReviewCount = rating?.ReviewCount ?? 0,
             CreatedAt = service.CreatedAt

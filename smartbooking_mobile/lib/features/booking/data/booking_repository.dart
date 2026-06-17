@@ -39,6 +39,37 @@ class BookingRepository {
     }
   }
 
+  /// Loads real free slots for a service on the given date.
+  Future<List<AvailableSlot>> getAvailability({
+    required String serviceId,
+    required DateTime date,
+  }) async {
+    final dateParam =
+        '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+    try {
+      final response = await _apiClient.get<Map<String, dynamic>>(
+        '/api/availability',
+        queryParameters: {
+          'serviceId': serviceId,
+          'date': dateParam,
+        },
+      );
+
+      final data = response.data;
+      if (data == null) {
+        return const [];
+      }
+
+      return (data['slots'] as List<dynamic>? ?? [])
+          .whereType<Map<String, dynamic>>()
+          .map(AvailableSlot.fromJson)
+          .toList();
+    } on DioException catch (error) {
+      throw _mapDioError(error, fallback: 'Failed to load available slots.');
+    }
+  }
+
   void _logBookingError({
     required Map<String, dynamic> body,
     required DioException error,

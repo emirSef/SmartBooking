@@ -38,7 +38,7 @@ public class AppointmentService : IAppointmentService
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default)
     {
-        var queryFilter = BuildQueryFilter(filter, currentUser);
+        var queryFilter = BusinessFilterMapper.ToAppointmentQueryFilter(filter, currentUser);
 
         var (items, totalCount) = await _appointmentRepository.GetPagedAsync(queryFilter, cancellationToken);
         var pageSize = queryFilter.PageSize;
@@ -80,7 +80,22 @@ public class AppointmentService : IAppointmentService
 
         var endAt = request.StartAt.AddMinutes(service.DurationMinutes);
 
-        if (request.TechnicianId.HasValue)
+        if (currentUser.IsCustomer)
+        {
+            if (!request.TechnicianId.HasValue)
+            {
+                throw new ValidationException(
+                    "Technician is required to book an available time slot.");
+            }
+
+            await ValidateTechnicianAssignmentAsync(
+                request.TechnicianId.Value,
+                request.ServiceId,
+                request.StartAt,
+                endAt,
+                cancellationToken);
+        }
+        else if (request.TechnicianId.HasValue)
         {
             await ValidateTechnicianAssignmentAsync(
                 request.TechnicianId.Value,
@@ -177,17 +192,21 @@ public class AppointmentService : IAppointmentService
         var appointment = await GetAppointmentOrThrowAsync(id, cancellationToken);
         ValidateStatusTransition(appointment.AppointmentStatusId, AppointmentStatuses.Confirmed);
 
-        if (request?.TechnicianId.HasValue == true)
+        var technicianId = request?.TechnicianId ?? appointment.TechnicianId;
+        if (!technicianId.HasValue)
         {
-            await ValidateTechnicianAssignmentAsync(
-                request.TechnicianId.Value,
-                appointment.ServiceId,
-                appointment.StartAt,
-                appointment.EndAt,
-                cancellationToken,
-                appointment.Id);
-            appointment.TechnicianId = request.TechnicianId;
+            throw new ValidationException("Technician is required to confirm appointment.");
         }
+
+        await ValidateTechnicianAssignmentAsync(
+            technicianId.Value,
+            appointment.ServiceId,
+            appointment.StartAt,
+            appointment.EndAt,
+            cancellationToken,
+            appointment.Id);
+
+        appointment.TechnicianId = technicianId;
 
         appointment.AppointmentStatusId = AppointmentStatuses.Confirmed;
         appointment.ApprovedByUserId = currentUser.UserId;
@@ -200,6 +219,43 @@ public class AppointmentService : IAppointmentService
         var updated = await _appointmentRepository.GetDetailsByIdAsync(id, cancellationToken);
         await PublishAppointmentConfirmedAsync(updated!, cancellationToken);
 
+        return MapToDetailsDto(updated!);
+    }
+
+    public async Task<AppointmentDetailsDto?> AssignTechnicianAsync(
+        Guid id,
+        AssignTechnicianRequest request,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        if (!currentUser.IsAdmin)
+        {
+            throw new ForbiddenException("Only admins can assign technicians.");
+        }
+
+        if (!request.TechnicianId.HasValue)
+        {
+            throw new ValidationException("Technician is required.");
+        }
+
+        var appointment = await GetAppointmentOrThrowAsync(id, cancellationToken);
+        EnsureNotTerminal(appointment);
+
+        await ValidateTechnicianAssignmentAsync(
+            request.TechnicianId.Value,
+            appointment.ServiceId,
+            appointment.StartAt,
+            appointment.EndAt,
+            cancellationToken,
+            appointment.Id);
+
+        appointment.TechnicianId = request.TechnicianId;
+        appointment.UpdatedAt = DateTime.UtcNow;
+
+        _appointmentRepository.Update(appointment);
+        await _appointmentRepository.SaveChangesAsync(cancellationToken);
+
+        var updated = await _appointmentRepository.GetDetailsByIdAsync(id, cancellationToken);
         return MapToDetailsDto(updated!);
     }
 
@@ -283,6 +339,15 @@ public class AppointmentService : IAppointmentService
             throw new ValidationException("Appointment is already cancelled.");
         }
 
+        // A paid appointment cannot simply be cancelled - the payment must be
+        // refunded first so appointment status and payment status stay consistent.
+        var activePayment = appointment.LatestPayment;
+        if (activePayment is not null && activePayment.PaymentStatusId == PaymentStatuses.Paid)
+        {
+            throw new ValidationException(
+                "This appointment has a paid payment. The payment must be refunded by an administrator before the appointment can be cancelled.");
+        }
+
         if (currentUser.IsCustomer)
         {
             if (appointment.CustomerId != currentUser.UserId)
@@ -323,44 +388,6 @@ public class AppointmentService : IAppointmentService
         await PublishAppointmentCancelledAsync(updated!, cancellationToken);
 
         return MapToDetailsDto(updated!);
-    }
-
-    private AppointmentQueryFilter BuildQueryFilter(AppointmentFilterRequest filter, CurrentUserContext currentUser)
-    {
-        var page = filter.Page < 1 ? 1 : filter.Page;
-        var pageSize = filter.PageSize < 1 ? 10 : filter.PageSize > 100 ? 100 : filter.PageSize;
-
-        var queryFilter = new AppointmentQueryFilter
-        {
-            Search = filter.Search,
-            ServiceId = filter.ServiceId,
-            TechnicianId = filter.TechnicianId,
-            StatusId = filter.StatusId,
-            DateFrom = filter.DateFrom,
-            DateTo = filter.DateTo,
-            PaymentStatusId = filter.PaymentStatusId,
-            Page = page,
-            PageSize = pageSize
-        };
-
-        if (currentUser.IsAdmin)
-        {
-            return queryFilter;
-        }
-
-        if (currentUser.IsCustomer)
-        {
-            queryFilter.CustomerId = currentUser.UserId;
-            return queryFilter;
-        }
-
-        if (currentUser.IsTechnician)
-        {
-            queryFilter.TechnicianUserId = currentUser.UserId;
-            return queryFilter;
-        }
-
-        throw new ForbiddenException("You are not allowed to view appointments.");
     }
 
     private void EnsureCanView(Appointment appointment, CurrentUserContext currentUser)
@@ -413,10 +440,21 @@ public class AppointmentService : IAppointmentService
 
     private static void ValidateStartAtInFuture(DateTime startAt)
     {
-        if (startAt <= DateTime.UtcNow)
+        // Clients send StartAt as UTC (ISO 8601 with Z); compare UTC to UTC.
+        var utcStart = startAt.Kind == DateTimeKind.Utc
+            ? startAt
+            : DateTime.SpecifyKind(startAt, DateTimeKind.Utc);
+
+        if (utcStart <= DateTime.UtcNow)
         {
             throw new ValidationException("StartAt must be in the future.");
         }
+    }
+
+    /// <summary>Formats a UTC instant as business-local wall-clock time for user-facing messages.</summary>
+    private static string FormatBusinessTime(DateTime utc)
+    {
+        return $"{SmartBooking.Core.Common.BusinessTime.ToBusinessTime(utc):yyyy-MM-dd HH:mm}";
     }
 
     private async Task<Guid> ResolveCustomerIdForCreateAsync(
@@ -483,6 +521,11 @@ public class AppointmentService : IAppointmentService
             throw new ValidationException("Technician does not exist or is not active.");
         }
 
+        if (technician.User is null || !technician.User.IsActive)
+        {
+            throw new ValidationException("Technician account is not active.");
+        }
+
         if (!await _technicianRepository.OffersServiceAsync(technicianId, serviceId, cancellationToken))
         {
             throw new ValidationException("Technician does not offer the selected service.");
@@ -527,7 +570,7 @@ public class AppointmentService : IAppointmentService
         {
             UserId = appointment.CustomerId,
             Title = "Appointment Created",
-            Message = $"Your appointment for {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC is pending confirmation.",
+            Message = $"Your appointment for {appointment.Service.Name} on {FormatBusinessTime(appointment.StartAt)} is pending confirmation.",
             NotificationType = NotificationTypes.AppointmentCreated,
             CreatedAt = DateTime.UtcNow,
             RelatedEntityId = appointment.Id
@@ -540,7 +583,7 @@ public class AppointmentService : IAppointmentService
         {
             UserId = appointment.CustomerId,
             Title = "Appointment Confirmed",
-            Message = $"Your appointment for {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC has been confirmed.",
+            Message = $"Your appointment for {appointment.Service.Name} on {FormatBusinessTime(appointment.StartAt)} has been confirmed.",
             NotificationType = NotificationTypes.AppointmentConfirmed,
             CreatedAt = DateTime.UtcNow,
             RelatedEntityId = appointment.Id
@@ -552,7 +595,7 @@ public class AppointmentService : IAppointmentService
             {
                 UserId = appointment.Technician.UserId,
                 Title = "New Assignment",
-                Message = $"You have been assigned to {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC.",
+                Message = $"You have been assigned to {appointment.Service.Name} on {FormatBusinessTime(appointment.StartAt)}.",
                 NotificationType = NotificationTypes.AppointmentConfirmed,
                 CreatedAt = DateTime.UtcNow,
                 RelatedEntityId = appointment.Id
@@ -579,7 +622,7 @@ public class AppointmentService : IAppointmentService
         {
             UserId = appointment.CustomerId,
             Title = "Appointment Cancelled",
-            Message = $"Your appointment for {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC has been cancelled.",
+            Message = $"Your appointment for {appointment.Service.Name} on {FormatBusinessTime(appointment.StartAt)} has been cancelled.",
             NotificationType = NotificationTypes.AppointmentCancelled,
             CreatedAt = DateTime.UtcNow,
             RelatedEntityId = appointment.Id
@@ -591,7 +634,7 @@ public class AppointmentService : IAppointmentService
             {
                 UserId = appointment.Technician.UserId,
                 Title = "Assignment Cancelled",
-                Message = $"The appointment for {appointment.Service.Name} on {appointment.StartAt:yyyy-MM-dd HH:mm} UTC has been cancelled.",
+                Message = $"The appointment for {appointment.Service.Name} on {FormatBusinessTime(appointment.StartAt)} has been cancelled.",
                 NotificationType = NotificationTypes.AppointmentCancelled,
                 CreatedAt = DateTime.UtcNow,
                 RelatedEntityId = appointment.Id
@@ -618,7 +661,9 @@ public class AppointmentService : IAppointmentService
             StartAt = appointment.StartAt,
             EndAt = appointment.EndAt,
             Notes = appointment.Notes,
-            CreatedAt = appointment.CreatedAt
+            CreatedAt = appointment.CreatedAt,
+            PaymentStatusId = appointment.LatestPayment?.PaymentStatusId,
+            PaymentStatusName = appointment.LatestPayment?.PaymentStatus.Name
         };
     }
 
@@ -649,8 +694,36 @@ public class AppointmentService : IAppointmentService
             CancelledAt = appointment.CancelledAt,
             ServicePrice = appointment.Service.Price,
             ServiceDurationMinutes = appointment.Service.DurationMinutes,
-            PaymentStatusId = appointment.Payment?.PaymentStatusId,
-            PaymentStatusName = appointment.Payment?.PaymentStatus.Name
+            PaymentId = appointment.LatestPayment?.Id,
+            PaymentStatusId = appointment.LatestPayment?.PaymentStatusId,
+            PaymentStatusName = appointment.LatestPayment?.PaymentStatus.Name,
+            PaymentMethodId = appointment.LatestPayment?.PaymentMethodId,
+            PaymentMethodName = appointment.LatestPayment?.PaymentMethod?.Name,
+            PaymentAmount = appointment.LatestPayment?.Amount,
+            PaymentCurrency = appointment.LatestPayment?.Currency,
+            PaymentChargedAmount = appointment.LatestPayment?.ChargedAmount,
+            PaymentChargedCurrency = appointment.LatestPayment?.ChargedCurrency,
+            PaymentExchangeRate = appointment.LatestPayment?.ExchangeRate,
+            PaymentHistory = appointment.Payments
+                .OrderByDescending(p => p.CreatedAt)
+                .Select(p => new PaymentHistoryItemDto
+                {
+                    Id = p.Id,
+                    PaymentStatusId = p.PaymentStatusId,
+                    PaymentStatusName = p.PaymentStatus.Name,
+                    PaymentMethodId = p.PaymentMethodId,
+                    PaymentMethodName = p.PaymentMethod.Name,
+                    Amount = p.Amount,
+                    Currency = p.Currency,
+                    ChargedAmount = p.ChargedAmount,
+                    ChargedCurrency = p.ChargedCurrency,
+                    TransactionReference = p.TransactionReference,
+                    RefundReason = p.RefundReason,
+                    PaidAt = p.PaidAt,
+                    RefundedAt = p.RefundedAt,
+                    CreatedAt = p.CreatedAt
+                })
+                .ToList()
         };
 
         return dto;

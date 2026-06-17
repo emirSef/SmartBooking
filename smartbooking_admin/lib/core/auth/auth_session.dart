@@ -12,4 +12,10 @@ class AuthSession {
   final List<String> roles;
 
   bool get isAdmin => roles.contains('Admin');
+
+  bool get isTechnician => roles.contains('Technician');
+
+  bool get canAccessPortal => isAdmin || isTechnician;
+
+  String get homeRoute => isAdmin ? '/dashboard' : '/technician/appointments';
 }

@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_exception.dart';
@@ -31,14 +32,12 @@ class ReportsRepository {
 
   Future<List<TechnicianFilterOption>> getTechnicianOptions() async {
     try {
-      final response = await _apiClient.get<List<dynamic>>(
-        '/api/dashboard/technician-performance',
-      );
+      final response = await _apiClient.get<List<dynamic>>('/api/lookups/technicians');
 
       final items = response.data ?? [];
       final options = items
           .map((item) => TechnicianFilterOption.fromJson(item as Map<String, dynamic>))
-          .where((option) => option.id.isNotEmpty)
+          .where((option) => option.id.isNotEmpty && option.name.isNotEmpty)
           .toList();
 
       options.sort((a, b) => a.name.compareTo(b.name));
@@ -49,56 +48,62 @@ class ReportsRepository {
   }
 
   Future<AppointmentsReport> getAppointmentsReport(ReportsFilter filter) async {
-    try {
-      final response = await _apiClient.get<Map<String, dynamic>>(
-        '/api/reports/appointments',
-        queryParameters: filter.toQueryParameters(),
-      );
-
-      return AppointmentsReport.fromJson(response.data ?? {});
-    } on DioException catch (error) {
-      throw _mapDioError(error, fallback: 'Failed to load appointments report.');
-    }
+    return _getReport(
+      path: '/api/reports/appointments',
+      filter: filter,
+      parser: AppointmentsReport.fromJson,
+      fallback: 'Failed to load appointments report.',
+    );
   }
 
   Future<RevenueReport> getRevenueReport(ReportsFilter filter) async {
-    try {
-      final response = await _apiClient.get<Map<String, dynamic>>(
-        '/api/reports/revenue',
-        queryParameters: filter.toQueryParameters(),
-      );
-
-      return RevenueReport.fromJson(response.data ?? {});
-    } on DioException catch (error) {
-      throw _mapDioError(error, fallback: 'Failed to load revenue report.');
-    }
+    return _getReport(
+      path: '/api/reports/revenue',
+      filter: filter,
+      parser: RevenueReport.fromJson,
+      fallback: 'Failed to load revenue report.',
+    );
   }
 
   Future<TechnicianPerformanceReport> getTechnicianPerformanceReport(
     ReportsFilter filter,
   ) async {
-    try {
-      final response = await _apiClient.get<Map<String, dynamic>>(
-        '/api/reports/technician-performance',
-        queryParameters: filter.toQueryParameters(),
-      );
-
-      return TechnicianPerformanceReport.fromJson(response.data ?? {});
-    } on DioException catch (error) {
-      throw _mapDioError(error, fallback: 'Failed to load technician performance report.');
-    }
+    return _getReport(
+      path: '/api/reports/technician-performance',
+      filter: filter,
+      parser: TechnicianPerformanceReport.fromJson,
+      fallback: 'Failed to load technician performance report.',
+    );
   }
 
   Future<ServicePopularityReport> getServicePopularityReport(ReportsFilter filter) async {
+    return _getReport(
+      path: '/api/reports/service-popularity',
+      filter: filter,
+      parser: ServicePopularityReport.fromJson,
+      fallback: 'Failed to load service popularity report.',
+    );
+  }
+
+  Future<T> _getReport<T>({
+    required String path,
+    required ReportsFilter filter,
+    required T Function(Map<String, dynamic>) parser,
+    required String fallback,
+  }) async {
     try {
+      final params = filter.toQueryParameters();
+      _logApiRequest(path, params);
+
       final response = await _apiClient.get<Map<String, dynamic>>(
-        '/api/reports/service-popularity',
-        queryParameters: filter.toQueryParameters(),
+        path,
+        queryParameters: params,
       );
 
-      return ServicePopularityReport.fromJson(response.data ?? {});
+      _logApiResponse(path, response.data);
+      return parser(response.data ?? {});
     } on DioException catch (error) {
-      throw _mapDioError(error, fallback: 'Failed to load service popularity report.');
+      throw _mapDioError(error, fallback: fallback);
     }
   }
 
@@ -126,6 +131,7 @@ class ReportsRepository {
     try {
       final params = filter.toQueryParameters();
       params['format'] = 'pdf';
+      _logApiRequest(path, params);
 
       final response = await _apiClient.getBytes(path, queryParameters: params);
       final bytes = response.data;
@@ -134,9 +140,34 @@ class ReportsRepository {
         throw ApiException('The PDF file returned by the server was empty.');
       }
 
+      if (kDebugMode) {
+        debugPrint('[ReportsAPI] PDF bytes=${bytes.length} path=$path');
+      }
+
       return bytes;
     } on DioException catch (error) {
       throw _mapDioError(error, fallback: fallback);
+    }
+  }
+
+  void _logApiRequest(String path, Map<String, dynamic> params) {
+    if (!kDebugMode) {
+      return;
+    }
+    final query = params.entries.map((e) => '${e.key}=${e.value}').join('&');
+    debugPrint('[ReportsAPI] GET $path${query.isEmpty ? '' : '?$query'}');
+  }
+
+  void _logApiResponse(String path, Object? data) {
+    if (!kDebugMode) {
+      return;
+    }
+    if (data is Map) {
+      debugPrint('[ReportsAPI] response shape=Map keys=${data.keys.toList()} path=$path');
+    } else if (data is List) {
+      debugPrint('[ReportsAPI] response shape=List length=${data.length} path=$path');
+    } else {
+      debugPrint('[ReportsAPI] response shape=${data.runtimeType} path=$path');
     }
   }
 

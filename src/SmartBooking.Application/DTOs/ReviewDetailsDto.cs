@@ -12,6 +12,9 @@ public class ReviewDetailsDto
     public int Rating { get; set; }
     public string? Comment { get; set; }
     public bool IsApproved { get; set; }
+    public string ModerationStatus { get; set; } = "Pending";
+    public string? RejectionReason { get; set; }
+    public DateTime? ModeratedAt { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }

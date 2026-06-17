@@ -11,6 +11,8 @@ public class AppointmentQueryFilter
     public Guid? TechnicianUserId { get; set; }
     public int? StatusId { get; set; }
     public DateTime? DateFrom { get; set; }
+
+    /// <summary>Exclusive UTC upper bound derived from the selected business calendar day.</summary>
     public DateTime? DateTo { get; set; }
     public int? PaymentStatusId { get; set; }
     public int Page { get; set; } = 1;
@@ -37,5 +39,12 @@ public interface IAppointmentRepository : IRepository<Appointment>
         CancellationToken cancellationToken = default);
 
     Task<Dictionary<Guid, int>> GetCompletedAppointmentCountsByServiceAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Non-cancelled appointments for the given technicians overlapping the UTC window.</summary>
+    Task<IReadOnlyList<Appointment>> GetActiveAppointmentsForTechniciansAsync(
+        IReadOnlyCollection<Guid> technicianIds,
+        DateTime fromUtc,
+        DateTime toUtc,
         CancellationToken cancellationToken = default);
 }

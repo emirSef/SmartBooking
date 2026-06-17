@@ -45,6 +45,15 @@ class AuthNotifier extends StateNotifier<AuthState> {
 
   final AuthRepository _authRepository;
 
+  void handleUnauthorized() {
+    if (state.status == AuthStatus.authenticated) {
+      state = const AuthState(
+        status: AuthStatus.unauthenticated,
+        errorMessage: 'Your session has expired. Please sign in again.',
+      );
+    }
+  }
+
   Future<void> initialize() async {
     final session = await _authRepository.loadStoredSession();
     state = AuthState(
@@ -85,5 +94,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
 }
 
 final authProvider = StateNotifierProvider<AuthNotifier, AuthState>((ref) {
-  return AuthNotifier(ref.watch(authRepositoryProvider));
+  final notifier = AuthNotifier(ref.watch(authRepositoryProvider));
+  ref.watch(apiClientProvider).onUnauthorized = notifier.handleUnauthorized;
+  return notifier;
 });

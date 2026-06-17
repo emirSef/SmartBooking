@@ -97,11 +97,18 @@ class BookingAppointment {
 
   bool get canReview => statusId == AppointmentStatuses.completed;
 
-  bool get canPay =>
-      (statusId == AppointmentStatuses.confirmed || statusId == AppointmentStatuses.completed) &&
-      (paymentStatusName == null ||
-          paymentStatusName!.trim().isEmpty ||
-          paymentStatusName!.toLowerCase() == 'unpaid');
+  bool get canPay {
+    if (statusId != AppointmentStatuses.confirmed && statusId != AppointmentStatuses.completed) {
+      return false;
+    }
+
+    final status = paymentStatusName?.trim().toLowerCase();
+    if (status == null || status.isEmpty) {
+      return true;
+    }
+
+    return status == 'unpaid' || status == 'failed' || status == 'refunded';
+  }
 
   bool get needsPaymentCreation =>
       paymentStatusName == null || paymentStatusName!.trim().isEmpty;

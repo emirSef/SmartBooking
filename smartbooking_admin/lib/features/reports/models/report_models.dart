@@ -70,11 +70,39 @@ class ReportsFilter {
     this.statusId,
   });
 
+  factory ReportsFilter.defaultLast30Days([DateTime? referenceDate]) {
+    final today = referenceDate ?? _todayDate();
+    return ReportsFilter(
+      dateFrom: today.subtract(const Duration(days: 29)),
+      dateTo: today,
+    );
+  }
+
+  static DateTime _todayDate() {
+    final now = DateTime.now();
+    return DateTime(now.year, now.month, now.day);
+  }
+
   final DateTime? dateFrom;
   final DateTime? dateTo;
   final String? serviceId;
   final String? technicianId;
   final int? statusId;
+
+  bool get hasActiveFilters =>
+      serviceId != null ||
+      technicianId != null ||
+      statusId != null ||
+      dateFrom != null ||
+      dateTo != null;
+
+  /// When no explicit range is selected, default analytics to the last 30 days.
+  ReportsFilter get effectiveFilter {
+    if (dateFrom != null || dateTo != null) {
+      return this;
+    }
+    return ReportsFilter.defaultLast30Days();
+  }
 
   ReportsFilter copyWith({
     DateTime? dateFrom,
@@ -98,17 +126,21 @@ class ReportsFilter {
   }
 
   Map<String, dynamic> toQueryParameters() {
+    final effective = effectiveFilter;
     final params = <String, dynamic>{};
 
-    if (dateFrom != null) {
-      params['dateFrom'] =
-          DateTime(dateFrom!.year, dateFrom!.month, dateFrom!.day).toIso8601String();
+    if (effective.dateFrom != null) {
+      params['dateFrom'] = DateTime(
+        effective.dateFrom!.year,
+        effective.dateFrom!.month,
+        effective.dateFrom!.day,
+      ).toIso8601String();
     }
-    if (dateTo != null) {
+    if (effective.dateTo != null) {
       params['dateTo'] = DateTime(
-        dateTo!.year,
-        dateTo!.month,
-        dateTo!.day,
+        effective.dateTo!.year,
+        effective.dateTo!.month,
+        effective.dateTo!.day,
         23,
         59,
         59,
@@ -153,8 +185,8 @@ class TechnicianFilterOption {
 
   factory TechnicianFilterOption.fromJson(Map<String, dynamic> json) {
     return TechnicianFilterOption(
-      id: json['technicianId']?.toString() ?? '',
-      name: json['technicianName']?.toString() ?? '',
+      id: json['id']?.toString() ?? json['technicianId']?.toString() ?? '',
+      name: json['name']?.toString() ?? json['technicianName']?.toString() ?? '',
     );
   }
 

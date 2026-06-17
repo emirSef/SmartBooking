@@ -59,6 +59,28 @@ class BookingsRepository {
     }
   }
 
+  Future<void> submitReview(
+    String appointmentId, {
+    required int rating,
+    String? comment,
+  }) async {
+    try {
+      await _apiClient.post<Map<String, dynamic>>(
+        '/api/appointments/$appointmentId/review',
+        data: {
+          'rating': rating,
+          if (comment != null && comment.trim().isNotEmpty) 'comment': comment.trim(),
+        },
+      );
+    } on DioException catch (error) {
+      _logBookingsError(
+        queryParameters: {'appointmentId': appointmentId},
+        error: error,
+      );
+      throw _mapDioError(error, fallback: 'Failed to submit review.');
+    }
+  }
+
   Future<BookingAppointment> cancelAppointment(String id) async {
     try {
       if (kDebugMode) {

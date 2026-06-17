@@ -66,19 +66,27 @@ public class StripePaymentService : IStripePaymentService
             throw new ConflictException("Payment is already completed for this appointment.");
         }
 
-        var amount = appointment.Service.Price;
-        var payment = await GetOrCreateStripePaymentAsync(existingPayment, appointmentId, amount, cancellationToken);
+        // The service price is stored in the display currency (KM). Stripe charges
+        // in _stripeSettings.Currency (EUR), so the amount must be converted before
+        // it is sent to Stripe. Both amounts and the rate are stored on the payment.
+        var displayAmount = appointment.Service.Price;
+        var (chargedAmount, exchangeRate) = ConvertToChargeAmount(displayAmount);
+
+        var payment = await GetOrCreateStripePaymentAsync(
+            existingPayment, appointmentId, displayAmount, chargedAmount, exchangeRate, cancellationToken);
 
         var metadata = new Dictionary<string, string>
         {
             ["paymentId"] = payment.Id.ToString(),
-            ["appointmentId"] = appointmentId.ToString()
+            ["appointmentId"] = appointmentId.ToString(),
+            ["displayAmount"] = $"{displayAmount} {_stripeSettings.DisplayCurrency}",
+            ["exchangeRate"] = exchangeRate.ToString("0.######")
         };
 
         StripePaymentIntentResult intent;
         try
         {
-            intent = await _stripePaymentGateway.CreatePaymentIntentAsync(amount, metadata, cancellationToken);
+            intent = await _stripePaymentGateway.CreatePaymentIntentAsync(chargedAmount, metadata, cancellationToken);
         }
         catch (ValidationException)
         {
@@ -100,11 +108,29 @@ public class StripePaymentService : IStripePaymentService
             AppointmentId = appointmentId,
             PaymentIntentId = intent.PaymentIntentId,
             ClientSecret = intent.ClientSecret,
-            Amount = amount,
+            Amount = displayAmount,
             Currency = _stripeSettings.DisplayCurrency,
+            ChargedAmount = chargedAmount,
             StripeCurrency = _stripeSettings.Currency.ToLowerInvariant(),
+            ExchangeRate = exchangeRate,
             Status = intent.Status
         };
+    }
+
+    private (decimal ChargedAmount, decimal ExchangeRate) ConvertToChargeAmount(decimal displayAmount)
+    {
+        if (string.Equals(_stripeSettings.Currency, _stripeSettings.DisplayCurrency, StringComparison.OrdinalIgnoreCase))
+        {
+            return (displayAmount, 1m);
+        }
+
+        var rate = _stripeSettings.DisplayToChargeRate;
+        if (rate <= 0)
+        {
+            throw new ValidationException("Stripe exchange rate is not configured correctly.");
+        }
+
+        return (Math.Round(displayAmount / rate, 2, MidpointRounding.AwayFromZero), rate);
     }
 
     public async Task HandleWebhookAsync(
@@ -237,7 +263,9 @@ public class StripePaymentService : IStripePaymentService
     private async Task<Payment> GetOrCreateStripePaymentAsync(
         Payment? existingPayment,
         Guid appointmentId,
-        decimal amount,
+        decimal displayAmount,
+        decimal chargedAmount,
+        decimal exchangeRate,
         CancellationToken cancellationToken)
     {
         if (existingPayment is not null)
@@ -249,19 +277,25 @@ public class StripePaymentService : IStripePaymentService
                 throw new ConflictException("An active payment already exists for this appointment.");
             }
 
-            existingPayment.PaymentMethodId = PaymentMethodIds.Stripe;
-            existingPayment.PaymentStatusId = PaymentStatuses.Unpaid;
-            existingPayment.Amount = amount;
-            existingPayment.Currency = _stripeSettings.DisplayCurrency;
-            existingPayment.TransactionReference = null;
-            existingPayment.FailureReason = null;
-            existingPayment.RefundReason = null;
-            existingPayment.PaidAt = null;
-            existingPayment.RefundedAt = null;
-            existingPayment.UpdatedAt = DateTime.UtcNow;
-            _paymentRepository.Update(existingPayment);
-            await _paymentRepository.SaveChangesAsync(cancellationToken);
-            return existingPayment;
+            // A refunded payment is a closed financial record. Never reset it -
+            // paying again creates a NEW payment row so the paid -> refunded
+            // history stays intact.
+            if (existingPayment.PaymentStatusId != PaymentStatuses.Refunded)
+            {
+                existingPayment.PaymentMethodId = PaymentMethodIds.Stripe;
+                existingPayment.PaymentStatusId = PaymentStatuses.Unpaid;
+                existingPayment.Amount = displayAmount;
+                existingPayment.Currency = _stripeSettings.DisplayCurrency;
+                existingPayment.ChargedAmount = chargedAmount;
+                existingPayment.ChargedCurrency = _stripeSettings.Currency.ToUpperInvariant();
+                existingPayment.ExchangeRate = exchangeRate;
+                existingPayment.TransactionReference = null;
+                existingPayment.FailureReason = null;
+                existingPayment.UpdatedAt = DateTime.UtcNow;
+                _paymentRepository.Update(existingPayment);
+                await _paymentRepository.SaveChangesAsync(cancellationToken);
+                return existingPayment;
+            }
         }
 
         var payment = new Payment
@@ -270,8 +304,11 @@ public class StripePaymentService : IStripePaymentService
             AppointmentId = appointmentId,
             PaymentMethodId = PaymentMethodIds.Stripe,
             PaymentStatusId = PaymentStatuses.Unpaid,
-            Amount = amount,
+            Amount = displayAmount,
             Currency = _stripeSettings.DisplayCurrency,
+            ChargedAmount = chargedAmount,
+            ChargedCurrency = _stripeSettings.Currency.ToUpperInvariant(),
+            ExchangeRate = exchangeRate,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -441,6 +478,9 @@ public class StripePaymentService : IStripePaymentService
             PaymentStatusName = payment.PaymentStatus.Name,
             Amount = payment.Amount,
             Currency = payment.Currency,
+            ChargedAmount = payment.ChargedAmount,
+            ChargedCurrency = payment.ChargedCurrency,
+            ExchangeRate = payment.ExchangeRate,
             TransactionReference = payment.TransactionReference,
             FailureReason = payment.FailureReason,
             RefundReason = payment.RefundReason,

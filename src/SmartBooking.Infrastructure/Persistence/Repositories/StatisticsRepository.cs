@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using SmartBooking.Core.Common;
 using SmartBooking.Core.Interfaces;
 using SmartBooking.Infrastructure.Persistence;
 
@@ -40,7 +41,7 @@ public class StatisticsRepository : IStatisticsRepository
 
         if (filter.DateTo.HasValue)
         {
-            paymentsQuery = paymentsQuery.Where(p => p.PaidAt <= filter.DateTo.Value);
+            paymentsQuery = paymentsQuery.Where(p => p.PaidAt < filter.DateTo.Value);
         }
 
         if (filter.ServiceId.HasValue)
@@ -79,15 +80,19 @@ public class StatisticsRepository : IStatisticsRepository
     {
         var query = ApplyAppointmentFilters(_context.Appointments.AsQueryable(), filter);
 
-        return await query
-            .GroupBy(a => a.StartAt.Date)
+        var startTimes = await query
+            .Select(a => a.StartAt)
+            .ToListAsync(cancellationToken);
+
+        return startTimes
+            .GroupBy(BusinessTime.GetBusinessLocalDate)
             .Select(g => new AppointmentsByDayData
             {
-                Date = g.Key,
+                Date = g.Key.ToDateTime(TimeOnly.MinValue),
                 Count = g.Count()
             })
             .OrderBy(x => x.Date)
-            .ToListAsync(cancellationToken);
+            .ToList();
     }
 
     public async Task<IReadOnlyList<RevenueByServiceData>> GetRevenueByServiceAsync(
@@ -176,7 +181,7 @@ public class StatisticsRepository : IStatisticsRepository
                 .Include(a => a.Technician!)
                 .ThenInclude(t => t.User)
                 .Include(a => a.AppointmentStatus)
-                .Include(a => a.Payment!)
+                .Include(a => a.Payments)
                 .ThenInclude(p => p.PaymentStatus)
                 .AsQueryable(),
             filter);
@@ -193,8 +198,14 @@ public class StatisticsRepository : IStatisticsRepository
                     : null,
                 StatusName = a.AppointmentStatus.Name,
                 StartAt = a.StartAt,
-                PaymentAmount = a.Payment != null ? a.Payment.Amount : null,
-                PaymentStatusName = a.Payment != null ? a.Payment.PaymentStatus.Name : null
+                PaymentAmount = a.Payments
+                    .OrderByDescending(p => p.CreatedAt)
+                    .Select(p => (decimal?)p.Amount)
+                    .FirstOrDefault(),
+                PaymentStatusName = a.Payments
+                    .OrderByDescending(p => p.CreatedAt)
+                    .Select(p => p.PaymentStatus.Name)
+                    .FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
     }
@@ -340,7 +351,7 @@ public class StatisticsRepository : IStatisticsRepository
 
         if (filter.DateTo.HasValue)
         {
-            query = query.Where(a => a.StartAt <= filter.DateTo.Value);
+            query = query.Where(a => a.StartAt < filter.DateTo.Value);
         }
 
         if (filter.ServiceId.HasValue)
@@ -360,8 +371,10 @@ public class StatisticsRepository : IStatisticsRepository
 
         if (filter.PaymentStatusId.HasValue)
         {
-            query = query.Where(a =>
-                a.Payment != null && a.Payment.PaymentStatusId == filter.PaymentStatusId.Value);
+            query = query.Where(a => a.Payments
+                .OrderByDescending(p => p.CreatedAt)
+                .Select(p => (int?)p.PaymentStatusId)
+                .FirstOrDefault() == filter.PaymentStatusId.Value);
         }
 
         return query;
@@ -384,7 +397,7 @@ public class StatisticsRepository : IStatisticsRepository
 
         if (filter.DateTo.HasValue)
         {
-            query = query.Where(p => (p.PaidAt ?? p.CreatedAt) <= filter.DateTo.Value);
+            query = query.Where(p => (p.PaidAt ?? p.CreatedAt) < filter.DateTo.Value);
         }
 
         if (filter.ServiceId.HasValue)

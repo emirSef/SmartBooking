@@ -190,8 +190,10 @@ public class RecommendationService : IRecommendationService
             if (appointments.Count > 0 && !bookedCategoryIds.Contains(service.ServiceCategoryId))
             {
                 score += SimilarHistoryScore;
+                // Honest wording: this is category exploration, not collaborative
+                // filtering against similar users.
                 reasons.Add(
-                    $"Recommended because users with similar booking history often choose {service.Name}.");
+                    $"Recommended so you can explore {service.Name}, a popular category you have not booked yet.");
             }
 
             ratings.TryGetValue(service.Id, out var ratingSummary);

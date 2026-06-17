@@ -33,6 +33,9 @@ class PaymentCheckoutState {
     this.selectedMethod = CheckoutPaymentMethod.stripeSandbox,
     this.serviceFee = 0,
     this.discount = 0,
+    this.stripeChargedAmount,
+    this.stripeChargedCurrency,
+    this.stripeExchangeRate,
   });
 
   final BookingAppointment? appointment;
@@ -43,6 +46,9 @@ class PaymentCheckoutState {
   final CheckoutPaymentMethod selectedMethod;
   final double serviceFee;
   final double discount;
+  final double? stripeChargedAmount;
+  final String? stripeChargedCurrency;
+  final double? stripeExchangeRate;
 
   double get servicePrice {
     if (payment != null && payment!.amount > 0) {
@@ -73,7 +79,39 @@ class PaymentCheckoutState {
     return appointment.endAt.difference(appointment.startAt).inMinutes;
   }
 
-  bool get canPay => payment == null || payment!.canPayNow;
+  bool get canPay => payment == null || payment!.canAttemptPayment;
+
+  String get payButtonLabel {
+    if (payment?.isRefunded == true) {
+      return 'Pay Again';
+    }
+    if (payment?.isFailed == true) {
+      return 'Retry Payment';
+    }
+    return 'Pay Now';
+  }
+
+  bool get hasStripeForeignCharge {
+    if (payment?.hasForeignCharge == true) {
+      return true;
+    }
+    return stripeChargedAmount != null &&
+        stripeChargedCurrency != null &&
+        stripeChargedCurrency!.trim().isNotEmpty &&
+        stripeChargedCurrency!.toUpperCase() != currency.toUpperCase();
+  }
+
+  String? get stripeChargeLabel {
+    final chargedAmount = payment?.chargedAmount ?? stripeChargedAmount;
+    final chargedCurrency = payment?.chargedCurrency ?? stripeChargedCurrency;
+    if (chargedAmount == null || chargedCurrency == null) {
+      return null;
+    }
+    if (chargedCurrency.toUpperCase() == currency.toUpperCase()) {
+      return null;
+    }
+    return '${chargedAmount.toStringAsFixed(2)} ${chargedCurrency.toUpperCase()}';
+  }
 
   PaymentCheckoutState copyWith({
     BookingAppointment? appointment,
@@ -84,8 +122,12 @@ class PaymentCheckoutState {
     CheckoutPaymentMethod? selectedMethod,
     double? serviceFee,
     double? discount,
+    double? stripeChargedAmount,
+    String? stripeChargedCurrency,
+    double? stripeExchangeRate,
     bool clearError = false,
     bool clearPayment = false,
+    bool clearStripeCharge = false,
   }) {
     return PaymentCheckoutState(
       appointment: appointment ?? this.appointment,
@@ -96,6 +138,12 @@ class PaymentCheckoutState {
       selectedMethod: selectedMethod ?? this.selectedMethod,
       serviceFee: serviceFee ?? this.serviceFee,
       discount: discount ?? this.discount,
+      stripeChargedAmount:
+          clearStripeCharge ? null : (stripeChargedAmount ?? this.stripeChargedAmount),
+      stripeChargedCurrency:
+          clearStripeCharge ? null : (stripeChargedCurrency ?? this.stripeChargedCurrency),
+      stripeExchangeRate:
+          clearStripeCharge ? null : (stripeExchangeRate ?? this.stripeExchangeRate),
     );
   }
 }
@@ -213,6 +261,11 @@ class PaymentCheckoutNotifier extends StateNotifier<PaymentCheckoutState> {
     await _ensurePaymentExists();
 
     final intent = await _paymentsRepository.createStripePaymentIntent(appointmentId);
+    state = state.copyWith(
+      stripeChargedAmount: intent.chargedAmount,
+      stripeChargedCurrency: intent.stripeCurrency,
+      stripeExchangeRate: intent.exchangeRate,
+    );
     await _reloadPayment();
 
     await _stripeCheckoutService.presentPaymentSheet(

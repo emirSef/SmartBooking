@@ -22,9 +22,16 @@ class AdminPageLayout extends StatelessWidget {
     );
 
     if (scrollable) {
-      return SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        child: content,
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          return SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: content,
+            ),
+          );
+        },
       );
     }
 

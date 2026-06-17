@@ -53,13 +53,15 @@ public class ChatSessionsController : ControllerBase
         return CreatedAtAction(nameof(GetSessionById), new { id = session.Id }, session);
     }
 
-    /// <summary>Returns messages for a chat session ordered by creation time.</summary>
+    /// <summary>Returns paginated messages for a chat session ordered by creation time.</summary>
     [HttpGet("{id:guid}/messages")]
-    public async Task<ActionResult<IReadOnlyList<ChatMessageDto>>> GetMessages(
+    public async Task<ActionResult<PagedResult<ChatMessageDto>>> GetMessages(
         Guid id,
-        CancellationToken cancellationToken)
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50,
+        CancellationToken cancellationToken = default)
     {
-        var messages = await _chatService.GetMessagesAsync(id, GetCurrentUser(), cancellationToken);
+        var messages = await _chatService.GetMessagesAsync(id, page, pageSize, GetCurrentUser(), cancellationToken);
         return Ok(messages);
     }
 

@@ -56,6 +56,7 @@ class ServicesTable extends StatelessWidget {
                     child: ConstrainedBox(
                       constraints: BoxConstraints(minWidth: tableMinWidth),
                       child: DataTable(
+                        showCheckboxColumn: false,
                         headingRowColor:
                             WidgetStateProperty.all(AppTheme.tableHeader),
                         columnSpacing: 24,

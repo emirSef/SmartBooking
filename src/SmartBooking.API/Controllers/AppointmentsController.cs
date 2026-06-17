@@ -77,6 +77,30 @@ public class AppointmentsController : ControllerBase
         return Ok(appointment);
     }
 
+    /// <summary>Admin assigns or changes the technician on a non-terminal appointment.</summary>
+    [Authorize(Roles = "Admin")]
+    [HttpPost("{id:guid}/assign-technician")]
+    public async Task<ActionResult<AppointmentDetailsDto>> AssignTechnician(
+        Guid id,
+        [FromBody] AssignTechnicianRequest request,
+        CancellationToken cancellationToken)
+    {
+        var appointment = await _appointmentService.AssignTechnicianAsync(id, request, GetCurrentUser(), cancellationToken);
+        return Ok(appointment);
+    }
+
+    /// <summary>Admin assigns or changes the technician on a non-terminal appointment.</summary>
+    [Authorize(Roles = "Admin")]
+    [HttpPut("{id:guid}/technician")]
+    public async Task<ActionResult<AppointmentDetailsDto>> ChangeTechnician(
+        Guid id,
+        [FromBody] AssignTechnicianRequest request,
+        CancellationToken cancellationToken)
+    {
+        var appointment = await _appointmentService.AssignTechnicianAsync(id, request, GetCurrentUser(), cancellationToken);
+        return Ok(appointment);
+    }
+
     /// <summary>Technician starts an assigned confirmed appointment.</summary>
     [Authorize(Roles = "Technician")]
     [HttpPost("{id:guid}/start")]

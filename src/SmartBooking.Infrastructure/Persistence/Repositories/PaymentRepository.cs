@@ -38,7 +38,25 @@ public class PaymentRepository : Repository<Payment>, IPaymentRepository
             .ThenInclude(a => a.Service)
             .Include(p => p.PaymentMethod)
             .Include(p => p.PaymentStatus)
-            .FirstOrDefaultAsync(p => p.AppointmentId == appointmentId, cancellationToken);
+            .Where(p => p.AppointmentId == appointmentId)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Payment>> GetAllByAppointmentIdAsync(
+        Guid appointmentId,
+        CancellationToken cancellationToken = default)
+    {
+        return await DbSet
+            .Include(p => p.Appointment)
+            .ThenInclude(a => a.Customer)
+            .Include(p => p.Appointment)
+            .ThenInclude(a => a.Service)
+            .Include(p => p.PaymentMethod)
+            .Include(p => p.PaymentStatus)
+            .Where(p => p.AppointmentId == appointmentId)
+            .OrderByDescending(p => p.CreatedAt)
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<Payment?> GetByTransactionReferenceAsync(

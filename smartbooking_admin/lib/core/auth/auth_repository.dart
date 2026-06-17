@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../storage/token_storage.dart';
 import 'auth_session.dart';
+import 'jwt_utils.dart';
 
 class AuthRepository {
   AuthRepository(this._apiClient, this._tokenStorage);
@@ -17,15 +18,67 @@ class AuthRepository {
       return null;
     }
 
-    final name = await _tokenStorage.readUserName();
-    final email = await _tokenStorage.readUserEmail();
+    if (JwtUtils.isExpired(token)) {
+      await _tokenStorage.clear();
+      return null;
+    }
 
-    return AuthSession(
-      accessToken: token,
-      fullName: name ?? 'Admin',
-      email: email ?? '',
-      roles: const ['Admin'],
-    );
+    try {
+      final response = await _apiClient.get<Map<String, dynamic>>('/api/auth/me');
+      final data = response.data;
+      if (data == null) {
+        await _tokenStorage.clear();
+        return null;
+      }
+
+      final roles = (data['roles'] as List<dynamic>? ?? [])
+          .map((role) => role.toString())
+          .toList();
+      if (!_canAccessPortal(roles)) {
+        await _tokenStorage.clear();
+        return null;
+      }
+
+      final firstName = data['firstName']?.toString() ?? '';
+      final lastName = data['lastName']?.toString() ?? '';
+      final email = data['email']?.toString() ?? '';
+      final fullName = '$firstName $lastName'.trim();
+
+      await _tokenStorage.saveSession(
+        token: token,
+        fullName: fullName.isEmpty ? email : fullName,
+        email: email,
+      );
+
+      return AuthSession(
+        accessToken: token,
+        fullName: fullName.isEmpty ? email : fullName,
+        email: email,
+        roles: roles,
+      );
+    } on DioException catch (error) {
+      final statusCode = error.response?.statusCode;
+      if (statusCode == 401 || statusCode == 403 || statusCode == 404) {
+        await _tokenStorage.clear();
+        return null;
+      }
+
+      final roles = JwtUtils.extractRoles(token);
+      if (!_canAccessPortal(roles)) {
+        await _tokenStorage.clear();
+        return null;
+      }
+
+      final name = await _tokenStorage.readUserName();
+      final email = await _tokenStorage.readUserEmail();
+
+      return AuthSession(
+        accessToken: token,
+        fullName: name ?? email ?? '',
+        email: email ?? '',
+        roles: roles,
+      );
+    }
   }
 
   Future<AuthSession> login({
@@ -60,8 +113,10 @@ class AuthRepository {
         throw ApiException('Login response did not include an access token.');
       }
 
-      if (!roles.contains('Admin')) {
-        throw ApiException('Only admin users can access this application.');
+      if (!_canAccessPortal(roles)) {
+        throw ApiException(
+          'Only admin and technician users can access this application.',
+        );
       }
 
       await _tokenStorage.saveSession(
@@ -83,6 +138,10 @@ class AuthRepository {
 
   Future<void> logout() async {
     await _tokenStorage.clear();
+  }
+
+  bool _canAccessPortal(List<String> roles) {
+    return roles.contains('Admin') || roles.contains('Technician');
   }
 
   ApiException _mapDioError(DioException error, {required String fallback}) {

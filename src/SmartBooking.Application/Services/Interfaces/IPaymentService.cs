@@ -21,6 +21,11 @@ public interface IPaymentService
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<PaymentHistoryItemDto>> GetHistoryByAppointmentIdAsync(
+        Guid appointmentId,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default);
+
     Task<PaymentDetailsDto> CreateForAppointmentAsync(
         Guid appointmentId,
         CreatePaymentRequest request,

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/app_card.dart';
 import '../../shared/widgets/app_ui.dart';
+import 'data/cities_repository.dart';
 import 'models/city_option.dart';
 import 'providers/auth_provider.dart';
 import '../profile/providers/profile_provider.dart';
@@ -24,7 +25,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
-  String? _selectedCityId = seededCities.first.id;
+  String? _selectedCityId;
 
   @override
   void dispose() {
@@ -56,18 +57,75 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       return;
     }
 
-    final city = seededCities.firstWhere(
-      (item) => item.id == _selectedCityId,
-      orElse: () => seededCities.first,
-    );
+    final cities = ref.read(citiesProvider).value ?? const <CityOption>[];
+    final city = cities.where((item) => item.id == _selectedCityId).firstOrNull;
     await ref.read(profilePreferencesProvider).saveRegistrationDetails(
           phoneNumber: _phoneController.text,
-          cityId: city.id,
-          cityName: city.name,
+          cityId: city?.id ?? _selectedCityId ?? '',
+          cityName: city?.name ?? '',
         );
     if (mounted) {
       context.go('/home');
     }
+  }
+
+  /// City options come from GET /api/lookups/cities instead of hardcoded ids.
+  Widget _buildCityDropdown() {
+    final citiesAsync = ref.watch(citiesProvider);
+
+    return citiesAsync.when(
+      loading: () => const InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'City',
+          prefixIcon: Icon(Icons.location_city_outlined),
+        ),
+        child: SizedBox(
+          height: 20,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Loading cities...', style: TextStyle(color: AppTheme.textMuted)),
+          ),
+        ),
+      ),
+      error: (error, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AuthErrorBanner(message: error.toString()),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () => ref.invalidate(citiesProvider),
+            icon: const Icon(Icons.refresh, size: 18),
+            label: const Text('Retry loading cities'),
+          ),
+        ],
+      ),
+      data: (cities) => DropdownButtonFormField<String>(
+        key: ValueKey(_selectedCityId),
+        initialValue:
+            cities.any((city) => city.id == _selectedCityId) ? _selectedCityId : null,
+        isExpanded: true,
+        decoration: const InputDecoration(
+          labelText: 'City',
+          prefixIcon: Icon(Icons.location_city_outlined),
+        ),
+        borderRadius: BorderRadius.circular(AppTheme.controlRadius),
+        items: cities
+            .map(
+              (city) => DropdownMenuItem<String>(
+                value: city.id,
+                child: Text(city.name, overflow: TextOverflow.ellipsis),
+              ),
+            )
+            .toList(),
+        onChanged: (value) => setState(() => _selectedCityId = value),
+        validator: (value) {
+          if (value == null || value.isEmpty) {
+            return 'City is required.';
+          }
+          return null;
+        },
+      ),
+    );
   }
 
   @override
@@ -177,30 +235,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             ),
                           ),
                           const SizedBox(height: 14),
-                          DropdownButtonFormField<String>(
-                            initialValue: _selectedCityId,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'City',
-                              prefixIcon: Icon(Icons.location_city_outlined),
-                            ),
-                            borderRadius: BorderRadius.circular(AppTheme.controlRadius),
-                            items: seededCities
-                                .map(
-                                  (city) => DropdownMenuItem<String>(
-                                    value: city.id,
-                                    child: Text(city.name, overflow: TextOverflow.ellipsis),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (value) => setState(() => _selectedCityId = value),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return 'City is required.';
-                              }
-                              return null;
-                            },
-                          ),
+                          _buildCityDropdown(),
                           const SizedBox(height: 14),
                           TextFormField(
                             controller: _passwordController,

@@ -56,6 +56,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 24),
             LayoutBuilder(
               builder: (context, constraints) {
+                final insightsPanel = SmartInsightsPanel(
+                  summary: data.summary,
+                  topServices: data.topServices,
+                  revenueByService: data.revenueByService,
+                );
+
                 if (constraints.maxWidth >= 1180) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -65,13 +71,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         child: _KpiGrid(summary: data.summary),
                       ),
                       const SizedBox(width: 20),
-                      Expanded(
-                        child: SmartInsightsPanel(
-                          summary: data.summary,
-                          topServices: data.topServices,
-                          revenueByService: data.revenueByService,
-                        ),
-                      ),
+                      SizedBox(width: 380, child: insightsPanel),
                     ],
                   );
                 }
@@ -81,11 +81,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   children: [
                     _KpiGrid(summary: data.summary),
                     const SizedBox(height: 20),
-                    SmartInsightsPanel(
-                      summary: data.summary,
-                      topServices: data.topServices,
-                      revenueByService: data.revenueByService,
-                    ),
+                    insightsPanel,
                   ],
                 );
               },

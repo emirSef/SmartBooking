@@ -4,23 +4,13 @@ class CityOption {
     required this.name,
   });
 
+  factory CityOption.fromJson(Map<String, dynamic> json) {
+    return CityOption(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? '',
+    );
+  }
+
   final String id;
   final String name;
 }
-
-/// Seeded cities from SmartBooking database.
-/// TODO: Replace with GET /api/lookups/cities when available.
-const seededCities = <CityOption>[
-  CityOption(
-    id: 'a0000001-0000-0000-0000-000000000001',
-    name: 'Sarajevo',
-  ),
-  CityOption(
-    id: 'a0000002-0000-0000-0000-000000000001',
-    name: 'Mostar',
-  ),
-  CityOption(
-    id: 'a0000003-0000-0000-0000-000000000001',
-    name: 'Tuzla',
-  ),
-];

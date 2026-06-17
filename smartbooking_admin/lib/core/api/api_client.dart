@@ -4,17 +4,34 @@ import '../storage/token_storage.dart';
 import 'api_config.dart';
 
 class AuthInterceptor extends Interceptor {
-  AuthInterceptor(this._tokenStorage);
+  AuthInterceptor(this._tokenStorage, this._getOnUnauthorized);
 
   final TokenStorage _tokenStorage;
+  final void Function()? Function() _getOnUnauthorized;
 
   @override
-  void onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
+  Future<void> onRequest(
+    RequestOptions options,
+    RequestInterceptorHandler handler,
+  ) async {
     final token = await _tokenStorage.readToken();
     if (token != null && token.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $token';
     }
     handler.next(options);
+  }
+
+  @override
+  Future<void> onError(
+    DioException err,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final statusCode = err.response?.statusCode;
+    if (statusCode == 401) {
+      await _tokenStorage.clear();
+      _getOnUnauthorized()?.call();
+    }
+    handler.next(err);
   }
 }
 
@@ -31,11 +48,13 @@ class ApiClient {
             },
           ),
         ) {
-    _dio.interceptors.add(AuthInterceptor(_tokenStorage));
+    _dio.interceptors.add(AuthInterceptor(_tokenStorage, () => onUnauthorized));
   }
 
   final TokenStorage _tokenStorage;
   final Dio _dio;
+
+  void Function()? onUnauthorized;
 
   Dio get dio => _dio;
 

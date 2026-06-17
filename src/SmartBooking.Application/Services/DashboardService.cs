@@ -1,3 +1,4 @@
+using SmartBooking.Application.Common;
 using SmartBooking.Application.DTOs;
 using SmartBooking.Application.Exceptions;
 using SmartBooking.Application.Models;
@@ -89,15 +90,7 @@ public class DashboardService : IDashboardService
 
     private static ReportFilter MapFilter(ReportFilterRequest filter)
     {
-        return new ReportFilter
-        {
-            DateFrom = filter.DateFrom,
-            DateTo = filter.DateTo,
-            ServiceId = filter.ServiceId,
-            TechnicianId = filter.TechnicianId,
-            StatusId = filter.StatusId,
-            PaymentStatusId = filter.PaymentStatusId
-        };
+        return BusinessFilterMapper.ToReportFilter(filter);
     }
 
     private static DashboardSummaryDto MapSummary(DashboardSummaryData data)

@@ -20,8 +20,10 @@ public class AppointmentRepository : Repository<Appointment>, IAppointmentReposi
             .Include(a => a.Technician!)
             .ThenInclude(t => t.User)
             .Include(a => a.AppointmentStatus)
-            .Include(a => a.Payment!)
+            .Include(a => a.Payments)
             .ThenInclude(p => p.PaymentStatus)
+            .Include(a => a.Payments)
+            .ThenInclude(p => p.PaymentMethod)
             .FirstOrDefaultAsync(a => a.Id == id, cancellationToken);
     }
 
@@ -40,8 +42,10 @@ public class AppointmentRepository : Repository<Appointment>, IAppointmentReposi
             .Include(a => a.Technician!)
             .ThenInclude(t => t.User)
             .Include(a => a.AppointmentStatus)
-            .Include(a => a.Payment!)
+            .Include(a => a.Payments)
             .ThenInclude(p => p.PaymentStatus)
+            .Include(a => a.Payments)
+            .ThenInclude(p => p.PaymentMethod)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
@@ -84,12 +88,17 @@ public class AppointmentRepository : Repository<Appointment>, IAppointmentReposi
 
         if (filter.DateTo.HasValue)
         {
-            query = query.Where(a => a.StartAt <= filter.DateTo.Value);
+            // DateTo is the exclusive UTC upper bound for the selected business calendar day(s).
+            query = query.Where(a => a.StartAt < filter.DateTo.Value);
         }
 
         if (filter.PaymentStatusId.HasValue)
         {
-            query = query.Where(a => a.Payment != null && a.Payment.PaymentStatusId == filter.PaymentStatusId.Value);
+            // Filter by the status of the latest (active) payment attempt.
+            query = query.Where(a => a.Payments
+                .OrderByDescending(p => p.CreatedAt)
+                .Select(p => (int?)p.PaymentStatusId)
+                .FirstOrDefault() == filter.PaymentStatusId.Value);
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
@@ -146,5 +155,21 @@ public class AppointmentRepository : Repository<Appointment>, IAppointmentReposi
             .GroupBy(a => a.ServiceId)
             .Select(g => new { ServiceId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.ServiceId, x => x.Count, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Appointment>> GetActiveAppointmentsForTechniciansAsync(
+        IReadOnlyCollection<Guid> technicianIds,
+        DateTime fromUtc,
+        DateTime toUtc,
+        CancellationToken cancellationToken = default)
+    {
+        return await DbSet
+            .Where(a =>
+                a.TechnicianId.HasValue &&
+                technicianIds.Contains(a.TechnicianId.Value) &&
+                a.AppointmentStatusId != 5 &&
+                a.StartAt < toUtc &&
+                fromUtc < a.EndAt)
+            .ToListAsync(cancellationToken);
     }
 }

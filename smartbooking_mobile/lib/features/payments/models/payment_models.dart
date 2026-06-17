@@ -75,6 +75,9 @@ class PaymentItem {
     required this.serviceName,
     required this.amount,
     required this.currency,
+    this.chargedAmount,
+    this.chargedCurrency,
+    this.exchangeRate,
     required this.statusId,
     required this.statusName,
     required this.methodName,
@@ -97,6 +100,9 @@ class PaymentItem {
       serviceName: _readString(json, const ['serviceName', 'ServiceName'], fallback: 'Appointment'),
       amount: _toDouble(json['amount'] ?? json['Amount']),
       currency: _readString(json, const ['currency', 'Currency'], fallback: 'KM'),
+      chargedAmount: _toNullableDouble(json['chargedAmount'] ?? json['ChargedAmount']),
+      chargedCurrency: _readNullableString(json, const ['chargedCurrency', 'ChargedCurrency']),
+      exchangeRate: _toNullableDouble(json['exchangeRate'] ?? json['ExchangeRate']),
       statusId: _toInt(json['paymentStatusId'] ?? json['PaymentStatusId']),
       statusName: _readString(
         json,
@@ -136,6 +142,9 @@ class PaymentItem {
   final String serviceName;
   final double amount;
   final String currency;
+  final double? chargedAmount;
+  final String? chargedCurrency;
+  final double? exchangeRate;
   final int statusId;
   final String statusName;
   final String methodName;
@@ -149,9 +158,32 @@ class PaymentItem {
 
   bool get isUnpaid => statusId == PaymentStatuses.unpaid;
 
-  bool get canPayNow => isUnpaid;
+  bool get isFailed => statusId == PaymentStatuses.failed;
+
+  bool get isRefunded => statusId == PaymentStatuses.refunded;
+
+  bool get isPaid => statusId == PaymentStatuses.paid;
+
+  bool get canPayNow => isUnpaid || isFailed;
+
+  bool get canPayAgain => isRefunded;
+
+  bool get canAttemptPayment => canPayNow || canPayAgain;
 
   String get formattedAmount => '${amount.toStringAsFixed(2)} $currency';
+
+  bool get hasForeignCharge =>
+      chargedAmount != null &&
+      chargedCurrency != null &&
+      chargedCurrency!.trim().isNotEmpty &&
+      chargedCurrency!.toUpperCase() != currency.toUpperCase();
+
+  String? get formattedChargedAmount {
+    if (!hasForeignCharge) {
+      return null;
+    }
+    return '${chargedAmount!.toStringAsFixed(2)} ${chargedCurrency!.toUpperCase()}';
+  }
 
   PaymentItem copyWithAppointment({
     DateTime? appointmentStartAt,
@@ -163,6 +195,9 @@ class PaymentItem {
       serviceName: serviceName,
       amount: amount,
       currency: currency,
+      chargedAmount: chargedAmount,
+      chargedCurrency: chargedCurrency,
+      exchangeRate: exchangeRate,
       statusId: statusId,
       statusName: statusName,
       methodName: methodName,
@@ -191,6 +226,9 @@ class StripePaymentIntentResult {
     this.paymentIntentId,
     required this.amount,
     required this.currency,
+    required this.chargedAmount,
+    required this.stripeCurrency,
+    required this.exchangeRate,
     required this.status,
   });
 
@@ -204,6 +242,13 @@ class StripePaymentIntentResult {
       ),
       amount: _toDouble(json['amount'] ?? json['Amount']),
       currency: _readString(json, const ['currency', 'Currency'], fallback: 'KM'),
+      chargedAmount: _toDouble(json['chargedAmount'] ?? json['ChargedAmount']),
+      stripeCurrency: _readString(
+        json,
+        const ['stripeCurrency', 'StripeCurrency'],
+        fallback: 'eur',
+      ),
+      exchangeRate: _toDouble(json['exchangeRate'] ?? json['ExchangeRate'], fallback: 1),
       status: _readString(json, const ['status', 'Status']),
     );
   }
@@ -213,6 +258,9 @@ class StripePaymentIntentResult {
   final String? paymentIntentId;
   final double amount;
   final String currency;
+  final double chargedAmount;
+  final String stripeCurrency;
+  final double exchangeRate;
   final String status;
 }
 
@@ -309,11 +357,21 @@ int _toInt(Object? value) {
   return int.tryParse(value?.toString() ?? '') ?? 0;
 }
 
-double _toDouble(Object? value) {
+double _toDouble(Object? value, {double fallback = 0}) {
   if (value is num) {
     return value.toDouble();
   }
-  return double.tryParse(value?.toString() ?? '') ?? 0;
+  return double.tryParse(value?.toString() ?? '') ?? fallback;
+}
+
+double? _toNullableDouble(Object? value) {
+  if (value == null) {
+    return null;
+  }
+  if (value is num) {
+    return value.toDouble();
+  }
+  return double.tryParse(value.toString());
 }
 
 DateTime? _parseDateTime(Object? value) {

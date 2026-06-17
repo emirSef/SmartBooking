@@ -7,12 +7,14 @@ import '../../shared/widgets/app_card.dart';
 import '../../shared/widgets/status_views.dart';
 import 'models/appointment_models.dart';
 import 'providers/appointments_provider.dart';
+import 'widgets/assign_technician_dialog.dart';
 import 'widgets/appointment_details_panel.dart';
 import 'widgets/appointment_insights_panel.dart';
 import 'widgets/appointments_filters.dart';
 import 'widgets/appointments_table.dart';
 import 'widgets/cancel_appointment_dialog.dart';
 import 'widgets/create_appointment_dialog.dart';
+import 'widgets/refund_payment_dialog.dart';
 
 class AppointmentsScreen extends ConsumerStatefulWidget {
   const AppointmentsScreen({super.key});
@@ -59,29 +61,67 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
   }
 
   Future<void> _confirmAppointment(AppointmentListItem item) async {
-    final confirmed = await showDialog<bool>(
+    final result = await showConfirmAppointmentDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Confirm Appointment'),
-        content: Text(
-          'Confirm appointment for ${item.customerName} on ${item.serviceName}?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Close'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Confirm'),
-          ),
-        ],
-      ),
+      repository: ref.read(appointmentsRepositoryProvider),
+      appointment: item,
     );
 
-    if (confirmed == true && mounted) {
-      await ref.read(appointmentsProvider.notifier).confirmAppointment(item.id);
+    if (result == null || !mounted) {
+      return;
     }
+
+    try {
+      await ref.read(appointmentsProvider.notifier).confirmAppointment(
+            item.id,
+            technicianId: result.technicianId,
+          );
+    } catch (_) {}
+  }
+
+  Future<void> _assignTechnicianFromList(AppointmentListItem item) async {
+    final result = await showTechnicianAssignmentDialog(
+      context: context,
+      repository: ref.read(appointmentsRepositoryProvider),
+      appointment: item,
+      currentTechnicianId: item.technicianId,
+      title: item.hasTechnician ? 'Change Technician' : 'Assign Technician',
+      confirmLabel: item.hasTechnician ? 'Save Technician' : 'Assign Technician',
+      headerIcon:
+          item.hasTechnician ? Icons.swap_horiz_rounded : Icons.person_add_alt_1_outlined,
+      requireSelection: true,
+    );
+
+    if (result == null || !mounted) {
+      return;
+    }
+
+    try {
+      await ref.read(appointmentsProvider.notifier).assignTechnician(
+            appointmentId: item.id,
+            technicianId: result.technicianId,
+          );
+    } catch (_) {}
+  }
+
+  Future<void> _assignTechnician(AppointmentDetails details) async {
+    final result = await showAssignTechnicianDialog(
+      context: context,
+      repository: ref.read(appointmentsRepositoryProvider),
+      appointment: details,
+      isChange: details.hasTechnician,
+    );
+
+    if (result == null || !mounted) {
+      return;
+    }
+
+    try {
+      await ref.read(appointmentsProvider.notifier).assignTechnician(
+            appointmentId: details.id,
+            technicianId: result.technicianId,
+          );
+    } catch (_) {}
   }
 
   Future<void> _cancelAppointment(AppointmentListItem item) async {
@@ -89,6 +129,27 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
     if (reason != null && mounted) {
       await ref.read(appointmentsProvider.notifier).cancelAppointment(item.id, reason);
     }
+  }
+
+  Future<void> _refundPayment(AppointmentDetails details) async {
+    final reason = await showRefundPaymentDialog(
+      context: context,
+      customerName: details.customerName,
+      serviceName: details.serviceName,
+      isStripePayment: details.isStripePayment,
+    );
+
+    if (reason == null || !mounted) {
+      return;
+    }
+
+    try {
+      await ref.read(appointmentsProvider.notifier).refundPayment(
+            paymentId: details.paymentId!,
+            useStripe: details.isStripePayment,
+            reason: reason,
+          );
+    } catch (_) {}
   }
 
   List<AppointmentListItem> _filterItems(List<AppointmentListItem> items) {
@@ -212,6 +273,12 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                                 _confirmAppointment(details);
                               }
                             },
+                            onAssignTechnician: () {
+                              final details = state.selectedDetails;
+                              if (details != null) {
+                                _assignTechnician(details);
+                              }
+                            },
                             onCancel: () {
                               final details = state.selectedDetails;
                               if (details != null) {
@@ -224,6 +291,12 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
                             onMarkCompleted: () => _showTodoSnackBar(
                               'Mark as completed is not implemented yet.',
                             ),
+                            onRefund: () {
+                              final details = state.selectedDetails;
+                              if (details != null && details.canRefundPayment) {
+                                _refundPayment(details);
+                              }
+                            },
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -295,6 +368,8 @@ class _AppointmentsScreenState extends ConsumerState<AppointmentsScreen> {
           onView: (item) => notifier.viewDetails(item.id),
           onConfirm: _confirmAppointment,
           onCancel: _cancelAppointment,
+          onAssignTechnician: _assignTechnicianFromList,
+          onReschedule: (_) => _showTodoSnackBar('Reschedule is not implemented yet.'),
           footer: _PaginationControls(
             page: page.page,
             pageSize: page.pageSize,

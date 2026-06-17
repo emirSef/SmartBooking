@@ -102,7 +102,7 @@ class _PaymentCheckoutScreenState extends ConsumerState<PaymentCheckoutScreen> {
             totalLabel: formatCheckoutTotal(state.total, state.currency),
             isSubmitting: state.isSubmitting,
             enabled: state.appointment != null && !state.isLoading && state.canPay,
-            payLabel: state.canPay ? 'Pay Now' : 'Already Paid',
+            payLabel: state.canPay ? state.payButtonLabel : 'Already Paid',
             onPay: _handlePay,
           ),
         ],
@@ -150,6 +150,7 @@ class _CheckoutBody extends ConsumerWidget {
             discount: state.discount,
             total: state.total,
             currency: state.currency,
+            stripeChargeLabel: state.stripeChargeLabel,
           ),
           const SizedBox(height: 18),
           PaymentMethodSection(

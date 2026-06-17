@@ -61,7 +61,8 @@ services:
       Stripe__PublishableKey: ${STRIPE_PUBLISHABLE_KEY}
       Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET}
       Stripe__Currency: ${STRIPE_CURRENCY:-eur}
-      Stripe__DisplayCurrency: KM
+      Stripe__DisplayCurrency: ${STRIPE_DISPLAY_CURRENCY:-KM}
+      Stripe__DisplayToChargeRate: ${STRIPE_DISPLAY_TO_CHARGE_RATE:-1.95583}
 
   worker:
     build:

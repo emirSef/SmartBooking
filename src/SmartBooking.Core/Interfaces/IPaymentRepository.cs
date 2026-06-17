@@ -18,7 +18,13 @@ public interface IPaymentRepository : IRepository<Payment>
 {
     Task<Payment?> GetDetailsByIdAsync(Guid id, CancellationToken cancellationToken = default);
 
+    /// <summary>Returns the latest (active) payment attempt for the appointment.</summary>
     Task<Payment?> GetByAppointmentIdAsync(Guid appointmentId, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns the full payment history for the appointment, newest first.</summary>
+    Task<IReadOnlyList<Payment>> GetAllByAppointmentIdAsync(
+        Guid appointmentId,
+        CancellationToken cancellationToken = default);
 
     Task<Payment?> GetByTransactionReferenceAsync(
         string transactionReference,

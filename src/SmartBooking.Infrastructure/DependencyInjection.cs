@@ -41,6 +41,7 @@ public static class DependencyInjection
         services.AddScoped<ICityRepository, CityRepository>();
         services.AddScoped<ICountryRepository, CountryRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
+        services.AddScoped<ISystemLookupRepository, SystemLookupRepository>();
         services.AddScoped<IStatisticsRepository, StatisticsRepository>();
         services.AddScoped<IPdfReportGenerator, PdfReportGenerator>();
         services.AddScoped<IStripePaymentGateway, StripePaymentGateway>();

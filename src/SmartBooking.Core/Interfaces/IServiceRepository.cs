@@ -22,4 +22,8 @@ public interface IServiceRepository : IRepository<Service>
 
     Task<IReadOnlyList<Service>> GetActiveWithCategoryAsync(
         CancellationToken cancellationToken = default);
+
+    Task<int> CountActiveByIdsAsync(
+        IReadOnlyCollection<Guid> serviceIds,
+        CancellationToken cancellationToken = default);
 }

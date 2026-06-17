@@ -24,9 +24,10 @@ class DashboardState {
     bool? isLoading,
     String? errorMessage,
     bool clearError = false,
+    bool clearData = false,
   }) {
     return DashboardState(
-      data: data ?? this.data,
+      data: clearData ? null : (data ?? this.data),
       isLoading: isLoading ?? this.isLoading,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
@@ -38,11 +39,11 @@ class DashboardNotifier extends StateNotifier<DashboardState> {
 
   final DashboardRepository _repository;
 
-  Future<void> load() async {
-    state = state.copyWith(isLoading: true, clearError: true);
+  Future<void> load({Map<String, dynamic>? queryParameters}) async {
+    state = state.copyWith(isLoading: true, clearError: true, clearData: true);
 
     try {
-      final data = await _repository.loadDashboard();
+      final data = await _repository.loadDashboard(queryParameters: queryParameters);
       state = DashboardState(data: data);
     } catch (error) {
       state = DashboardState(

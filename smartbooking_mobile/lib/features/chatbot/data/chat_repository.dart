@@ -71,15 +71,24 @@ class ChatRepository {
     }
   }
 
-  Future<List<ChatMessage>> getMessages(String sessionId) async {
+  Future<List<ChatMessage>> getMessages(
+    String sessionId, {
+    int page = 1,
+    int pageSize = 50,
+  }) async {
     final path = '/api/chat/sessions/$sessionId/messages';
+    final queryParameters = {'page': page, 'pageSize': pageSize};
 
     try {
-      final response = await _apiClient.get<dynamic>(path);
+      final response = await _apiClient.get<dynamic>(
+        path,
+        queryParameters: queryParameters,
+      );
 
       _logChatResponse(
         method: 'GET',
         path: path,
+        queryParameters: queryParameters,
         statusCode: response.statusCode,
         data: response.data,
       );

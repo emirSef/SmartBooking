@@ -95,13 +95,12 @@ class _HelperPill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
             Icon(icon, size: 14, color: color),
             const SizedBox(width: 4),
           ],
-          Flexible(
+          Expanded(
             child: Text(
               text,
               maxLines: 1,

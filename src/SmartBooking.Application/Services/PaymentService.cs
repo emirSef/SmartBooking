@@ -89,6 +89,25 @@ public class PaymentService : IPaymentService
         return payment is null ? null : MapToDetailsDto(payment);
     }
 
+    public async Task<IReadOnlyList<PaymentHistoryItemDto>> GetHistoryByAppointmentIdAsync(
+        Guid appointmentId,
+        CurrentUserContext currentUser,
+        CancellationToken cancellationToken = default)
+    {
+        EnsureCanViewPayments(currentUser);
+
+        var appointment = await _appointmentRepository.GetDetailsByIdAsync(appointmentId, cancellationToken);
+        if (appointment is null)
+        {
+            throw new NotFoundException("Appointment not found.");
+        }
+
+        EnsureCanViewAppointment(appointment, currentUser);
+
+        var payments = await _paymentRepository.GetAllByAppointmentIdAsync(appointmentId, cancellationToken);
+        return payments.Select(MapToHistoryDto).ToList();
+    }
+
     public async Task<PaymentDetailsDto> CreateForAppointmentAsync(
         Guid appointmentId,
         CreatePaymentRequest request,
@@ -126,37 +145,23 @@ public class PaymentService : IPaymentService
             throw new ConflictException("An active payment already exists for this appointment.");
         }
 
-        Payment payment;
-        if (existingPayment is not null)
+        // A refunded payment is a closed financial record - paying again creates
+        // a NEW payment row so the paid -> refunded history is never overwritten.
+        var payment = new Payment
         {
-            payment = existingPayment;
-            payment.PaymentMethodId = request.PaymentMethodId;
-            payment.PaymentStatusId = PaymentStatuses.Unpaid;
-            payment.Amount = appointment.Service.Price;
-            payment.Currency = DefaultCurrency;
-            payment.TransactionReference = null;
-            payment.FailureReason = null;
-            payment.RefundReason = null;
-            payment.PaidAt = null;
-            payment.RefundedAt = null;
-            payment.UpdatedAt = DateTime.UtcNow;
-            _paymentRepository.Update(payment);
-        }
-        else
-        {
-            payment = new Payment
-            {
-                Id = Guid.NewGuid(),
-                AppointmentId = appointmentId,
-                PaymentMethodId = request.PaymentMethodId,
-                PaymentStatusId = PaymentStatuses.Unpaid,
-                Amount = appointment.Service.Price,
-                Currency = DefaultCurrency,
-                CreatedAt = DateTime.UtcNow
-            };
+            Id = Guid.NewGuid(),
+            AppointmentId = appointmentId,
+            PaymentMethodId = request.PaymentMethodId,
+            PaymentStatusId = PaymentStatuses.Unpaid,
+            Amount = appointment.Service.Price,
+            Currency = DefaultCurrency,
+            ChargedAmount = appointment.Service.Price,
+            ChargedCurrency = DefaultCurrency,
+            ExchangeRate = 1m,
+            CreatedAt = DateTime.UtcNow
+        };
 
-            await _paymentRepository.AddAsync(payment, cancellationToken);
-        }
+        await _paymentRepository.AddAsync(payment, cancellationToken);
 
         await _paymentRepository.SaveChangesAsync(cancellationToken);
         var created = await _paymentRepository.GetDetailsByIdAsync(payment.Id, cancellationToken);
@@ -269,6 +274,11 @@ public class PaymentService : IPaymentService
 
     private static PaymentQueryFilter BuildQueryFilter(PaymentFilterRequest filter, CurrentUserContext currentUser)
     {
+        // Normalize paging here so the response metadata reflects the page size
+        // that was actually used by the repository.
+        var page = filter.Page < 1 ? 1 : filter.Page;
+        var pageSize = filter.PageSize < 1 ? 10 : filter.PageSize > 100 ? 100 : filter.PageSize;
+
         var queryFilter = new PaymentQueryFilter
         {
             AppointmentId = filter.AppointmentId,
@@ -276,8 +286,8 @@ public class PaymentService : IPaymentService
             PaymentMethodId = filter.PaymentMethodId,
             DateFrom = filter.DateFrom,
             DateTo = filter.DateTo,
-            Page = filter.Page,
-            PageSize = filter.PageSize
+            Page = page,
+            PageSize = pageSize
         };
 
         if (currentUser.IsCustomer)
@@ -377,6 +387,9 @@ public class PaymentService : IPaymentService
             PaymentStatusName = payment.PaymentStatus.Name,
             Amount = payment.Amount,
             Currency = payment.Currency,
+            ChargedAmount = payment.ChargedAmount,
+            ChargedCurrency = payment.ChargedCurrency,
+            ExchangeRate = payment.ExchangeRate,
             PaidAt = payment.PaidAt,
             RefundedAt = payment.RefundedAt,
             CreatedAt = payment.CreatedAt
@@ -400,6 +413,9 @@ public class PaymentService : IPaymentService
             PaymentStatusName = payment.PaymentStatus.Name,
             Amount = payment.Amount,
             Currency = payment.Currency,
+            ChargedAmount = payment.ChargedAmount,
+            ChargedCurrency = payment.ChargedCurrency,
+            ExchangeRate = payment.ExchangeRate,
             TransactionReference = payment.TransactionReference,
             FailureReason = payment.FailureReason,
             RefundReason = payment.RefundReason,
@@ -407,6 +423,27 @@ public class PaymentService : IPaymentService
             RefundedAt = payment.RefundedAt,
             CreatedAt = payment.CreatedAt,
             UpdatedAt = payment.UpdatedAt
+        };
+    }
+
+    private static PaymentHistoryItemDto MapToHistoryDto(Payment payment)
+    {
+        return new PaymentHistoryItemDto
+        {
+            Id = payment.Id,
+            PaymentStatusId = payment.PaymentStatusId,
+            PaymentStatusName = payment.PaymentStatus.Name,
+            PaymentMethodId = payment.PaymentMethodId,
+            PaymentMethodName = payment.PaymentMethod.Name,
+            Amount = payment.Amount,
+            Currency = payment.Currency,
+            ChargedAmount = payment.ChargedAmount,
+            ChargedCurrency = payment.ChargedCurrency,
+            TransactionReference = payment.TransactionReference,
+            RefundReason = payment.RefundReason,
+            PaidAt = payment.PaidAt,
+            RefundedAt = payment.RefundedAt,
+            CreatedAt = payment.CreatedAt
         };
     }
 

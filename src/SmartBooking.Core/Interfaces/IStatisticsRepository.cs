@@ -2,7 +2,10 @@ namespace SmartBooking.Core.Interfaces;
 
 public class ReportFilter
 {
+    /// <summary>Inclusive UTC lower bound derived from the selected business calendar day.</summary>
     public DateTime? DateFrom { get; set; }
+
+    /// <summary>Exclusive UTC upper bound derived from the selected business calendar day.</summary>
     public DateTime? DateTo { get; set; }
     public Guid? ServiceId { get; set; }
     public Guid? TechnicianId { get; set; }

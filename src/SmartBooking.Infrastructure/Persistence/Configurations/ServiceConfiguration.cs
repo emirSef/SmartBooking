@@ -19,6 +19,9 @@ public class ServiceConfiguration : IEntityTypeConfiguration<Service>
             .IsRequired()
             .HasMaxLength(1000);
 
+        builder.Property(s => s.ImageUrl)
+            .HasMaxLength(500);
+
         builder.Property(s => s.Price)
             .HasPrecision(18, 2);
 

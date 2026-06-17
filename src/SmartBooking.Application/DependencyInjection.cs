@@ -25,6 +25,9 @@ public static class DependencyInjection
         services.AddScoped<IStripePaymentService, StripePaymentService>();
         services.AddScoped<ILookupService, LookupService>();
         services.AddScoped<ICityService, CityService>();
+        services.AddScoped<IAvailabilityService, AvailabilityService>();
+        services.AddScoped<IUserProfileService, UserProfileService>();
+        services.AddScoped<ITechnicianService, TechnicianService>();
         return services;
     }
 }

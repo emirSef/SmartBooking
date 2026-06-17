@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/app_ui.dart';
 import '../../../shared/widgets/user_avatar.dart';
 
-class HomeHeader extends ConsumerWidget {
+class HomeHeader extends StatelessWidget {
   const HomeHeader({
     super.key,
     required this.firstName,
@@ -14,7 +13,7 @@ class HomeHeader extends ConsumerWidget {
   final String firstName;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final initial = firstName.isNotEmpty ? firstName[0].toUpperCase() : '?';
 
     return Container(
@@ -33,16 +32,6 @@ class HomeHeader extends ConsumerWidget {
                 ),
           ),
           const Spacer(),
-          IconButton(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Notifications coming soon.')),
-              );
-            },
-            icon: const Icon(Icons.notifications_none_rounded),
-            color: AppTheme.textPrimary,
-            visualDensity: VisualDensity.compact,
-          ),
           UserAvatar(
             initial: initial,
             radius: 18,

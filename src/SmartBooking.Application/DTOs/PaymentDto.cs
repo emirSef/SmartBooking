@@ -13,6 +13,9 @@ public class PaymentDto
     public string PaymentStatusName { get; set; } = string.Empty;
     public decimal Amount { get; set; }
     public string Currency { get; set; } = "KM";
+    public decimal? ChargedAmount { get; set; }
+    public string? ChargedCurrency { get; set; }
+    public decimal? ExchangeRate { get; set; }
     public DateTime? PaidAt { get; set; }
     public DateTime? RefundedAt { get; set; }
     public DateTime CreatedAt { get; set; }

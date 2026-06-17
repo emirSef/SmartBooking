@@ -60,6 +60,37 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
     }
   }
 
+  Future<void> _handleReview(BookingAppointment appointment) async {
+    final submission = await showReviewDialog(context, appointment);
+    if (submission == null || !mounted) {
+      return;
+    }
+
+    try {
+      await ref.read(bookingsRepositoryProvider).submitReview(
+            appointment.id,
+            rating: submission.rating,
+            comment: submission.comment,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Thank you! Your review has been submitted.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      await _refresh();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error.toString()),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   void _openCheckout(BookingAppointment appointment) {
     context.push('/payment/${appointment.id}').then((_) {
       if (mounted) {
@@ -124,7 +155,7 @@ class _BookingsScreenState extends ConsumerState<BookingsScreen> {
                 onRetry: _refresh,
                 onViewDetails: _handleViewDetails,
                 onCancel: _handleCancel,
-                onReview: () => showReviewPlaceholderSnackBar(context),
+                onReview: _handleReview,
                 onPay: _openCheckout,
               ),
             ),
@@ -153,7 +184,7 @@ class _BookingsBody extends StatelessWidget {
   final Future<void> Function() onRetry;
   final Future<void> Function(BookingAppointment) onViewDetails;
   final Future<void> Function(BookingAppointment) onCancel;
-  final VoidCallback onReview;
+  final Future<void> Function(BookingAppointment) onReview;
   final void Function(BookingAppointment) onPay;
 
   @override
@@ -196,7 +227,7 @@ class _BookingsBody extends StatelessWidget {
             isBusy: state.isActionInProgress,
             onViewDetails: () => onViewDetails(appointment),
             onCancel: () => onCancel(appointment),
-            onReview: onReview,
+            onReview: () => onReview(appointment),
             onPay: () => onPay(appointment),
           );
         },

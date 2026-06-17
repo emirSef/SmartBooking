@@ -5,7 +5,12 @@ public class RevenueReportDto
     public DateTime GeneratedAt { get; set; }
     public DateTime? DateFrom { get; set; }
     public DateTime? DateTo { get; set; }
+    /// <summary>Sum of display amounts. Only valid when all rows share <see cref="Currency"/>.</summary>
     public decimal TotalRevenue { get; set; }
+
+    /// <summary>Currency of <see cref="TotalRevenue"/> (all rows use the display currency KM).</summary>
+    public string Currency { get; set; } = "KM";
+
     public int TotalPayments { get; set; }
     public IReadOnlyList<RevenueReportRowDto> Items { get; set; } = Array.Empty<RevenueReportRowDto>();
 }

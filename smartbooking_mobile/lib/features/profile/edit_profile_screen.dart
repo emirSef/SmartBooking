@@ -2,11 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/providers/core_providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../shared/widgets/app_ui.dart';
-import '../auth/models/city_option.dart';
+import '../auth/data/cities_repository.dart';
 import '../auth/providers/auth_provider.dart';
+import 'data/user_profile_repository.dart';
 import 'providers/profile_provider.dart';
+
+final userProfileRepositoryProvider = Provider<UserProfileRepository>((ref) {
+  return UserProfileRepository(ref.watch(apiClientProvider));
+});
 
 class EditProfileScreen extends ConsumerStatefulWidget {
   const EditProfileScreen({super.key});
@@ -17,37 +23,45 @@ class EditProfileScreen extends ConsumerStatefulWidget {
 
 class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
-  late final TextEditingController _firstNameController;
-  late final TextEditingController _lastNameController;
-  late final TextEditingController _phoneController;
+  final _firstNameController = TextEditingController();
+  final _lastNameController = TextEditingController();
+  final _phoneController = TextEditingController();
   String? _selectedCityId;
+  bool _isLoading = true;
   bool _isSaving = false;
+  String? _loadError;
 
   @override
   void initState() {
     super.initState();
-    final session = ref.read(authProvider).session;
-    final prefs = ref.read(profilePreferencesProvider);
-    final parts = _splitName(session?.fullName ?? '');
-
-    _firstNameController = TextEditingController(text: parts.$1);
-    _lastNameController = TextEditingController(text: parts.$2);
-    _phoneController = TextEditingController(text: prefs.phone ?? '');
-    _selectedCityId = prefs.cityId ?? seededCities.first.id;
+    Future.microtask(_loadProfile);
   }
 
-  (String, String) _splitName(String fullName) {
-    final trimmed = fullName.trim();
-    if (trimmed.isEmpty) {
-      return ('', '');
-    }
+  /// Profile data comes from the server (GET /api/users/me), not local storage.
+  Future<void> _loadProfile() async {
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
 
-    final parts = trimmed.split(RegExp(r'\s+'));
-    if (parts.length == 1) {
-      return (parts.first, '');
-    }
+    try {
+      final profile = await ref.read(userProfileRepositoryProvider).getMe();
+      if (!mounted) return;
 
-    return (parts.first, parts.sublist(1).join(' '));
+      _firstNameController.text = profile.firstName;
+      _lastNameController.text = profile.lastName;
+      _phoneController.text = profile.phoneNumber ?? '';
+      setState(() {
+        _selectedCityId = profile.cityId;
+        _isLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _loadError = error.toString();
+      });
+    }
   }
 
   @override
@@ -65,32 +79,37 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
 
     setState(() => _isSaving = true);
 
-    final firstName = _firstNameController.text.trim();
-    final lastName = _lastNameController.text.trim();
-    final fullName = '$firstName $lastName'.trim();
-    final city = seededCities.firstWhere(
-      (item) => item.id == _selectedCityId,
-      orElse: () => seededCities.first,
-    );
+    try {
+      // Persist on the server first - it is the source of truth.
+      final updated = await ref.read(userProfileRepositoryProvider).updateMe(
+            firstName: _firstNameController.text,
+            lastName: _lastNameController.text,
+            phoneNumber: _phoneController.text,
+            cityId: _selectedCityId,
+          );
 
-    await ref.read(profilePreferencesProvider).saveProfileDetails(
-          phoneNumber: _phoneController.text.trim(),
-          cityId: city.id,
-          cityName: city.name,
-          preferredContact: ref.read(profileProvider).preferredContact,
-        );
+      // Keep local caches consistent with the saved server state.
+      await ref.read(profilePreferencesProvider).saveProfileDetails(
+            phoneNumber: updated.phoneNumber ?? '',
+            cityId: updated.cityId ?? '',
+            cityName: updated.cityName ?? '',
+            preferredContact: ref.read(profileProvider).preferredContact,
+          );
+      await ref.read(authProvider.notifier).updateLocalProfileName(updated.fullName);
 
-    await ref.read(authProvider.notifier).updateLocalProfileName(fullName);
-
-    if (!mounted) {
-      return;
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Profile updated successfully.')),
+      );
+      context.pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.toString())),
+      );
     }
-
-    setState(() => _isSaving = false);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Profile updated successfully.')),
-    );
-    context.pop();
   }
 
   @override
@@ -102,89 +121,134 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
+      body: SafeArea(child: _buildBody()),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) {
+      return const AppLoadingState();
+    }
+
+    if (_loadError != null) {
+      return Center(
+        child: Padding(
           padding: const EdgeInsets.all(AppSpacing.page),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextFormField(
-                  controller: _firstNameController,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'First name',
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'First name is required';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _lastNameController,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Last name',
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Last name is required';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _phoneController,
-                  keyboardType: TextInputType.phone,
-                  textInputAction: TextInputAction.next,
-                  decoration: const InputDecoration(
-                    labelText: 'Phone number',
-                  ),
-                  validator: (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return 'Phone number is required';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 14),
-                DropdownButtonFormField<String>(
-                  key: ValueKey(_selectedCityId),
-                  initialValue: _selectedCityId,
-                  decoration: const InputDecoration(
-                    labelText: 'City',
-                  ),
-                  items: seededCities
-                      .map(
-                        (city) => DropdownMenuItem(
-                          value: city.id,
-                          child: Text(city.name),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) => setState(() => _selectedCityId = value),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'City is required';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 24),
-                AppPrimaryButton(
-                  label: 'Save Changes',
-                  isLoading: _isSaving,
-                  onPressed: _isSaving ? null : _save,
-                ),
-              ],
-            ),
+          child: AppMessageCard(
+            icon: Icons.error_outline,
+            message: _loadError!,
+            actionLabel: 'Retry',
+            onAction: _loadProfile,
           ),
         ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.page),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              controller: _firstNameController,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'First name',
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'First name is required';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _lastNameController,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Last name',
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Last name is required';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _phoneController,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Phone number',
+              ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Phone number is required';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            _buildCityDropdown(),
+            const SizedBox(height: 24),
+            AppPrimaryButton(
+              label: 'Save Changes',
+              isLoading: _isSaving,
+              onPressed: _isSaving ? null : _save,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCityDropdown() {
+    final citiesAsync = ref.watch(citiesProvider);
+
+    return citiesAsync.when(
+      loading: () => const InputDecorator(
+        decoration: InputDecoration(labelText: 'City'),
+        child: SizedBox(
+          height: 20,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Loading cities...', style: TextStyle(color: AppTheme.textMuted)),
+          ),
+        ),
+      ),
+      error: (error, _) => AppMessageCard(
+        icon: Icons.error_outline,
+        message: 'Failed to load cities.',
+        actionLabel: 'Retry',
+        onAction: () => ref.invalidate(citiesProvider),
+      ),
+      data: (cities) => DropdownButtonFormField<String>(
+        key: ValueKey(_selectedCityId),
+        initialValue:
+            cities.any((city) => city.id == _selectedCityId) ? _selectedCityId : null,
+        decoration: const InputDecoration(
+          labelText: 'City',
+        ),
+        items: cities
+            .map(
+              (city) => DropdownMenuItem(
+                value: city.id,
+                child: Text(city.name),
+              ),
+            )
+            .toList(),
+        onChanged: (value) => setState(() => _selectedCityId = value),
+        validator: (value) {
+          if (value == null || value.isEmpty) {
+            return 'City is required';
+          }
+          return null;
+        },
       ),
     );
   }

@@ -60,6 +60,16 @@ class PaymentCard extends StatelessWidget {
                   color: AppTheme.accentPurple,
                 ),
               ),
+              if (payment.formattedChargedAmount != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Charged: ${payment.formattedChargedAmount}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: AppTheme.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               _InfoRow(icon: Icons.payments_outlined, label: payment.methodName),
               if (payment.appointmentStartAt != null) ...[
@@ -100,11 +110,11 @@ class PaymentCard extends StatelessWidget {
                     ),
                     child: const Text('View Details'),
                   ),
-                  if (payment.canPayNow)
+                  if (payment.canAttemptPayment)
                     FilledButton(
                       onPressed: isBusy ? null : onPayNow,
                       style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryBlue),
-                      child: const Text('Pay Now'),
+                      child: Text(payment.canPayAgain ? 'Pay Again' : 'Pay Now'),
                     ),
                 ],
               ),

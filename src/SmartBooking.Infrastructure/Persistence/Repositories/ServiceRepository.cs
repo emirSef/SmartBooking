@@ -95,4 +95,18 @@ public class ServiceRepository : Repository<Service>, IServiceRepository
             .Where(s => s.IsActive)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<int> CountActiveByIdsAsync(
+        IReadOnlyCollection<Guid> serviceIds,
+        CancellationToken cancellationToken = default)
+    {
+        if (serviceIds.Count == 0)
+        {
+            return 0;
+        }
+
+        return await DbSet.CountAsync(
+            s => serviceIds.Contains(s.Id) && s.IsActive,
+            cancellationToken);
+    }
 }

@@ -4,9 +4,10 @@ import '../storage/token_storage.dart';
 import 'api_config.dart';
 
 class AuthInterceptor extends Interceptor {
-  AuthInterceptor(this._tokenStorage);
+  AuthInterceptor(this._tokenStorage, this._getOnUnauthorized);
 
   final TokenStorage _tokenStorage;
+  final void Function()? Function() _getOnUnauthorized;
 
   @override
   Future<void> onRequest(
@@ -18,6 +19,21 @@ class AuthInterceptor extends Interceptor {
       options.headers['Authorization'] = 'Bearer $token';
     }
     handler.next(options);
+  }
+
+  @override
+  Future<void> onError(
+    DioException err,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final statusCode = err.response?.statusCode;
+    // Expired or invalid token: clear the session and send the user to login
+    // instead of leaving the UI in a fake "logged in" state.
+    if (statusCode == 401) {
+      await _tokenStorage.clear();
+      _getOnUnauthorized()?.call();
+    }
+    handler.next(err);
   }
 }
 
@@ -34,11 +50,15 @@ class ApiClient {
             },
           ),
         ) {
-    _dio.interceptors.add(AuthInterceptor(_tokenStorage));
+    _dio.interceptors.add(AuthInterceptor(_tokenStorage, () => onUnauthorized));
   }
 
   final TokenStorage _tokenStorage;
   final Dio _dio;
+
+  /// Invoked after a 401 response clears the stored session, so the auth
+  /// state can transition to unauthenticated and the router can show login.
+  void Function()? onUnauthorized;
 
   Dio get dio => _dio;
 

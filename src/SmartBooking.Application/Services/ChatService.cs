@@ -103,8 +103,10 @@ public class ChatService : IChatService
         return MapSessionToDto(created!);
     }
 
-    public async Task<IReadOnlyList<ChatMessageDto>> GetMessagesAsync(
+    public async Task<PagedResult<ChatMessageDto>> GetMessagesAsync(
         Guid sessionId,
+        int page,
+        int pageSize,
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default)
     {
@@ -115,8 +117,20 @@ public class ChatService : IChatService
 
         EnsureCanAccessSession(session, currentUser);
 
-        var messages = await _messageRepository.GetBySessionIdAsync(sessionId, cancellationToken);
-        return messages.Select(MapMessageToDto).ToList();
+        var normalizedPage = page < 1 ? 1 : page;
+        var normalizedPageSize = pageSize < 1 ? 50 : pageSize > 200 ? 200 : pageSize;
+
+        var (messages, totalCount) = await _messageRepository.GetPagedBySessionIdAsync(
+            sessionId, normalizedPage, normalizedPageSize, cancellationToken);
+
+        return new PagedResult<ChatMessageDto>
+        {
+            Items = messages.Select(MapMessageToDto).ToList(),
+            Page = normalizedPage,
+            PageSize = normalizedPageSize,
+            TotalCount = totalCount,
+            TotalPages = totalCount == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)normalizedPageSize)
+        };
     }
 
     public async Task<SendChatMessageResponse> SendMessageAsync(

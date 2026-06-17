@@ -1,3 +1,4 @@
+using SmartBooking.Application.Common;
 using SmartBooking.Application.DTOs;
 using SmartBooking.Application.Exceptions;
 using SmartBooking.Application.Models;
@@ -56,12 +57,24 @@ public class ReportService : IReportService
         EnsureAdmin(currentUser);
         var rows = await _statisticsRepository.GetRevenueReportAsync(MapFilter(filter), cancellationToken);
 
+        // All payment rows store the display amount in KM, so summing them is
+        // safe. Guard anyway: never silently add up mixed currencies.
+        var currencies = rows.Select(x => x.Currency).Distinct().ToList();
+        var totalCurrency = currencies.Count switch
+        {
+            0 => "KM",
+            1 => currencies[0],
+            _ => throw new ValidationException(
+                "Revenue rows contain mixed currencies and cannot be summed into a single total.")
+        };
+
         return new RevenueReportDto
         {
             GeneratedAt = DateTime.UtcNow,
             DateFrom = filter.DateFrom,
             DateTo = filter.DateTo,
             TotalRevenue = rows.Sum(x => x.Amount),
+            Currency = totalCurrency,
             TotalPayments = rows.Count,
             Items = rows.Select(x => new RevenueReportRowDto
             {
@@ -154,14 +167,6 @@ public class ReportService : IReportService
 
     private static ReportFilter MapFilter(ReportFilterRequest filter)
     {
-        return new ReportFilter
-        {
-            DateFrom = filter.DateFrom,
-            DateTo = filter.DateTo,
-            ServiceId = filter.ServiceId,
-            TechnicianId = filter.TechnicianId,
-            StatusId = filter.StatusId,
-            PaymentStatusId = filter.PaymentStatusId
-        };
+        return BusinessFilterMapper.ToReportFilter(filter);
     }
 }

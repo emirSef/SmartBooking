@@ -13,4 +13,10 @@ public class StripeSettings
 
     /// <summary>Currency shown in SmartBooking payment records.</summary>
     public string DisplayCurrency { get; set; } = "KM";
+
+    /// <summary>
+    /// Exchange rate: how many display-currency units equal 1 charge-currency unit.
+    /// BAM (KM) is pegged to EUR at 1.95583 KM per 1 EUR.
+    /// </summary>
+    public decimal DisplayToChargeRate { get; set; } = 1.95583m;
 }

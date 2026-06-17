@@ -13,6 +13,13 @@ public class ReviewConfiguration : IEntityTypeConfiguration<Review>
         builder.Property(r => r.Comment)
             .HasMaxLength(2000);
 
+        builder.Property(r => r.ModerationStatus)
+            .HasMaxLength(20)
+            .HasDefaultValue(ReviewModerationStatuses.Pending);
+
+        builder.Property(r => r.RejectionReason)
+            .HasMaxLength(500);
+
         builder.HasIndex(r => r.AppointmentId)
             .IsUnique();
 

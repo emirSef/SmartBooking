@@ -214,6 +214,10 @@ public class ReviewService : IReviewService
         }
 
         review.IsApproved = true;
+        review.ModerationStatus = ReviewModerationStatuses.Approved;
+        review.RejectionReason = null;
+        review.ModeratedByUserId = currentUser.UserId;
+        review.ModeratedAt = DateTime.UtcNow;
         review.UpdatedAt = DateTime.UtcNow;
 
         _reviewRepository.Update(review);
@@ -234,23 +238,41 @@ public class ReviewService : IReviewService
         var review = await _reviewRepository.GetDetailsByIdAsync(id, cancellationToken)
             ?? throw new NotFoundException("Review not found.");
 
-        // TODO: persist rejection reason when Review entity supports RejectionReason.
-        _ = request?.Reason;
+        if (review.ModerationStatus == ReviewModerationStatuses.Rejected)
+        {
+            throw new ValidationException("Review is already rejected.");
+        }
 
-        _reviewRepository.Remove(review);
+        // Rejection is a moderation decision, not a delete - the record is kept
+        // with the reason, the moderator and the timestamp as an audit trail.
+        review.IsApproved = false;
+        review.ModerationStatus = ReviewModerationStatuses.Rejected;
+        review.RejectionReason = string.IsNullOrWhiteSpace(request?.Reason)
+            ? null
+            : request.Reason.Trim();
+        review.ModeratedByUserId = currentUser.UserId;
+        review.ModeratedAt = DateTime.UtcNow;
+        review.UpdatedAt = DateTime.UtcNow;
+
+        _reviewRepository.Update(review);
         await _reviewRepository.SaveChangesAsync(cancellationToken);
     }
 
     private static ReviewQueryFilter BuildQueryFilter(ReviewFilterRequest filter, CurrentUserContext currentUser)
     {
+        // Normalize paging here so the response metadata reflects the page size
+        // that was actually used by the repository.
+        var page = filter.Page < 1 ? 1 : filter.Page;
+        var pageSize = filter.PageSize < 1 ? 10 : filter.PageSize > 100 ? 100 : filter.PageSize;
+
         var queryFilter = new ReviewQueryFilter
         {
             ServiceId = filter.ServiceId,
             Rating = filter.Rating,
             DateFrom = filter.DateFrom,
             DateTo = filter.DateTo,
-            Page = filter.Page,
-            PageSize = filter.PageSize
+            Page = page,
+            PageSize = pageSize
         };
 
         if (currentUser.IsAdmin)
@@ -318,6 +340,8 @@ public class ReviewService : IReviewService
             Rating = review.Rating,
             Comment = review.Comment,
             IsApproved = review.IsApproved,
+            ModerationStatus = review.ModerationStatus,
+            RejectionReason = review.RejectionReason,
             CreatedAt = review.CreatedAt
         };
     }
@@ -336,6 +360,9 @@ public class ReviewService : IReviewService
             Rating = review.Rating,
             Comment = review.Comment,
             IsApproved = review.IsApproved,
+            ModerationStatus = review.ModerationStatus,
+            RejectionReason = review.RejectionReason,
+            ModeratedAt = review.ModeratedAt,
             CreatedAt = review.CreatedAt,
             UpdatedAt = review.UpdatedAt
         };

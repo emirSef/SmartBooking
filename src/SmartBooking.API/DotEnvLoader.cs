@@ -11,6 +11,9 @@ internal static class DotEnvLoader
         ["STRIPE_PUBLISHABLE_KEY"] = "Stripe__PublishableKey",
         ["STRIPE_WEBHOOK_SECRET"] = "Stripe__WebhookSecret",
         ["STRIPE_CURRENCY"] = "Stripe__Currency",
+        ["STRIPE_DISPLAY_CURRENCY"] = "Stripe__DisplayCurrency",
+        ["STRIPE_DISPLAY_TO_CHARGE_RATE"] = "Stripe__DisplayToChargeRate",
+        ["BUSINESS_TIME_ZONE"] = "BusinessTimeZone",
     };
 
     public static void LoadFromRepositoryRoot()

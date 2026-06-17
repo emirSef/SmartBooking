@@ -29,10 +29,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      ref.read(reportsProvider.notifier).initialize();
-      ref.read(dashboardProvider.notifier).load();
-    });
+    Future.microtask(() => ref.read(reportsProvider.notifier).initialize());
   }
 
   void _exportPdf(ReportsState state, ReportsNotifier notifier) {
@@ -65,14 +62,38 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
   }
 
   String _periodLabel(ReportsFilter filter) {
-    if (filter.dateFrom == null && filter.dateTo == null) {
-      return 'Last 30 Days';
-    }
+    final effective = filter.effectiveFilter;
     final format = DateFormat('MMM d');
-    if (filter.dateFrom != null && filter.dateTo != null) {
-      return '${format.format(filter.dateFrom!)} – ${format.format(filter.dateTo!)}';
+    if (effective.dateFrom != null && effective.dateTo != null) {
+      return '${format.format(effective.dateFrom!)} – ${format.format(effective.dateTo!)}';
     }
-    return 'Selected period';
+    return 'Last 30 Days';
+  }
+
+  String? _selectedServiceName(ReportsState state) {
+    final serviceId = state.filter.serviceId;
+    if (serviceId == null) {
+      return null;
+    }
+    for (final service in state.services) {
+      if (service.id == serviceId) {
+        return service.name;
+      }
+    }
+    return null;
+  }
+
+  String? _selectedTechnicianName(ReportsState state) {
+    final technicianId = state.filter.technicianId;
+    if (technicianId == null) {
+      return null;
+    }
+    for (final technician in state.technicians) {
+      if (technician.id == technicianId) {
+        return technician.name;
+      }
+    }
+    return null;
   }
 
   @override
@@ -111,6 +132,11 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     }
 
     final dashboardData = dashboardState.data;
+    final hasDashboardData = dashboardData != null;
+    final isDashboardEmpty = hasDashboardData &&
+        dashboardData.summary.totalAppointments == 0 &&
+        dashboardData.appointmentsByDay.isEmpty &&
+        dashboardData.revenueByService.isEmpty;
     final stateView = ReportsStateView(
       activeReport: state.activeReport,
       isLoadingReport: state.isLoadingReport,
@@ -143,113 +169,111 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
                 onClear: notifier.clearFilter,
               ),
               const SizedBox(height: 20),
-              if (dashboardData != null)
+              if (dashboardState.errorMessage != null && dashboardData == null)
+                ErrorView(
+                  message: dashboardState.errorMessage!,
+                  onRetry: () => notifier.updateFilter(state.filter),
+                )
+              else if (dashboardData != null)
                 ReportsKpiRow(summary: dashboardData.summary)
               else if (dashboardState.isLoading)
                 const _KpiLoadingPlaceholder()
               else
                 const SizedBox.shrink(),
-              const SizedBox(height: 20),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final insightsPanel = ReportsInsightsPanel(
-                    summary: dashboardData?.summary ??
-                        const DashboardSummaryFallback().value,
-                    topServices: dashboardData?.topServices ?? const [],
-                    revenueByService: dashboardData?.revenueByService ?? const [],
-                    technicianPerformanceReport: state.technicianPerformanceReport,
-                    appointmentsReport: state.appointmentsReport,
-                  );
+              if (hasDashboardData || dashboardState.isLoading) ...[
+                const SizedBox(height: 20),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final data = dashboardData;
+                    final insightsPanel = ReportsInsightsPanel(
+                      summary: data?.summary ?? const DashboardSummaryFallback().value,
+                      topServices: data?.topServices ?? const [],
+                      revenueByService: data?.revenueByService ?? const [],
+                      technicianPerformanceReport: state.technicianPerformanceReport,
+                      appointmentsReport: state.appointmentsReport,
+                      isLoading: dashboardState.isLoading && data == null,
+                      isEmpty: data != null && isDashboardEmpty,
+                      selectedServiceName: _selectedServiceName(state),
+                      selectedTechnicianName: _selectedTechnicianName(state),
+                    );
 
-                  final analyticsSection = LayoutBuilder(
-                    builder: (context, analyticsConstraints) {
-                      if (analyticsConstraints.maxWidth >= 1100) {
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  ReportsAppointmentsChart(
-                                    items:
-                                        dashboardData?.appointmentsByDay ?? const [],
-                                  ),
-                                  const SizedBox(height: 20),
-                                  ReportsRevenueByType(
-                                    items: dashboardData?.revenueByService ?? const [],
-                                    periodLabel: _periodLabel(state.filter),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 20),
-                            SizedBox(width: 340, child: insightsPanel),
-                          ],
-                        );
-                      }
-
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    if (constraints.maxWidth >= 1100) {
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          ReportsAppointmentsChart(
-                            items: dashboardData?.appointmentsByDay ?? const [],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                ReportsAppointmentsChart(
+                                  items: data?.appointmentsByDay ?? const [],
+                                ),
+                                const SizedBox(height: 20),
+                                ReportsRevenueByType(
+                                  items: data?.revenueByService ?? const [],
+                                  periodLabel: _periodLabel(state.filter),
+                                ),
+                              ],
+                            ),
                           ),
-                          const SizedBox(height: 20),
-                          ReportsRevenueByType(
-                            items: dashboardData?.revenueByService ?? const [],
-                            periodLabel: _periodLabel(state.filter),
-                          ),
-                          const SizedBox(height: 20),
-                          insightsPanel,
+                          const SizedBox(width: 20),
+                          SizedBox(width: 340, child: insightsPanel),
                         ],
                       );
-                    },
-                  );
+                    }
 
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      analyticsSection,
-                      if (state.activeReport != null && state.hasLoadedReport) ...[
-                        const SizedBox(height: 20),
-                        ReportDataPanel(
-                          type: state.activeReport!,
-                          appointmentsReport: state.appointmentsReport,
-                          revenueReport: state.revenueReport,
-                          technicianPerformanceReport:
-                              state.technicianPerformanceReport,
-                          servicePopularityReport: state.servicePopularityReport,
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        ReportsAppointmentsChart(
+                          items: data?.appointmentsByDay ?? const [],
                         ),
-                      ] else if (state.isLoadingReport) ...[
                         const SizedBox(height: 20),
-                        const SizedBox(
-                          width: double.infinity,
-                          child: AppCard(
-                            padding: EdgeInsets.all(32),
-                            child: LoadingView(message: 'Loading report data...'),
-                          ),
+                        ReportsRevenueByType(
+                          items: data?.revenueByService ?? const [],
+                          periodLabel: _periodLabel(state.filter),
                         ),
-                      ] else if (state.activeReport != null &&
-                          state.errorMessage != null &&
-                          !state.hasLoadedReport) ...[
                         const SizedBox(height: 20),
-                        ErrorView(
-                          message: state.errorMessage!,
-                          onRetry: () => notifier.viewReport(state.activeReport!),
-                        ),
+                        insightsPanel,
                       ],
-                      const SizedBox(height: 20),
-                      GeneratedReportsTable(
-                        filter: state.filter,
-                        state: stateView,
-                        isBusy: isBusy,
-                        onView: notifier.viewReport,
-                        onDownload: (type) => _downloadReport(type, notifier),
-                      ),
-                    ],
-                  );
-                },
+                    );
+                  },
+                ),
+              ],
+              if (state.activeReport != null && state.hasLoadedReport) ...[
+                const SizedBox(height: 20),
+                ReportDataPanel(
+                  type: state.activeReport!,
+                  appointmentsReport: state.appointmentsReport,
+                  revenueReport: state.revenueReport,
+                  technicianPerformanceReport: state.technicianPerformanceReport,
+                  servicePopularityReport: state.servicePopularityReport,
+                ),
+              ] else if (state.isLoadingReport) ...[
+                const SizedBox(height: 20),
+                const SizedBox(
+                  width: double.infinity,
+                  child: AppCard(
+                    padding: EdgeInsets.all(32),
+                    child: LoadingView(message: 'Loading report data...'),
+                  ),
+                ),
+              ] else if (state.activeReport != null &&
+                  state.errorMessage != null &&
+                  !state.hasLoadedReport) ...[
+                const SizedBox(height: 20),
+                ErrorView(
+                  message: state.errorMessage!,
+                  onRetry: () => notifier.viewReport(state.activeReport!),
+                ),
+              ],
+              const SizedBox(height: 20),
+              GeneratedReportsTable(
+                filter: state.filter,
+                state: stateView,
+                isBusy: isBusy,
+                onView: notifier.viewReport,
+                onDownload: (type) => _downloadReport(type, notifier),
               ),
             ],
           ),

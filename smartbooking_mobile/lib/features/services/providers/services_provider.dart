@@ -67,8 +67,10 @@ class ServicesNotifier extends StateNotifier<ServicesState> {
   final SearchHistoryRepository _searchHistoryRepository;
   Timer? _searchDebounce;
 
+  @override
   void dispose() {
     _searchDebounce?.cancel();
+    super.dispose();
   }
 
   Future<void> loadServices() async {

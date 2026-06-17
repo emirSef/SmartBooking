@@ -1,10 +1,10 @@
-import 'dart:typed_data';
-
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/providers/core_providers.dart';
+import '../../dashboard/providers/dashboard_provider.dart';
 import '../data/reports_repository.dart';
 import '../models/report_models.dart';
 
@@ -104,9 +104,25 @@ class ReportsState {
 }
 
 class ReportsNotifier extends StateNotifier<ReportsState> {
-  ReportsNotifier(this._repository) : super(const ReportsState());
+  ReportsNotifier(this._repository, this._dashboardNotifier)
+      : super(ReportsState(filter: ReportsFilter.defaultLast30Days()));
 
   final ReportsRepository _repository;
+  final DashboardNotifier _dashboardNotifier;
+
+  void _logFilter(ReportsFilter filter, {ReportType? reportType}) {
+    if (!kDebugMode) {
+      return;
+    }
+    final effective = filter.effectiveFilter;
+    debugPrint(
+      '[ReportsFilter] dateRange=${effective.dateFrom?.toIso8601String()}..'
+      '${effective.dateTo?.toIso8601String()} '
+      'reportType=${reportType?.name ?? state.activeReport?.name ?? 'all'} '
+      'status=${filter.statusId} serviceId=${filter.serviceId} '
+      'technicianId=${filter.technicianId}',
+    );
+  }
 
   Future<void> initialize() async {
     if (state.services.isNotEmpty || state.isInitializing) {
@@ -126,6 +142,8 @@ class ReportsNotifier extends StateNotifier<ReportsState> {
         technicians: results[1] as List<TechnicianFilterOption>,
         isInitializing: false,
       );
+
+      await _reloadDashboard();
     } catch (error) {
       state = state.copyWith(
         isInitializing: false,
@@ -134,22 +152,61 @@ class ReportsNotifier extends StateNotifier<ReportsState> {
     }
   }
 
-  void updateFilter(ReportsFilter filter) {
-    state = state.copyWith(filter: filter);
+  Future<void> updateFilter(ReportsFilter filter) async {
+    _logFilter(filter);
+    final previousType = state.activeReport;
+    final hadLoadedReport = state.hasLoadedReport;
+
+    state = state.copyWith(
+      filter: filter,
+      clearError: true,
+      clearSuccess: true,
+    );
+
+    await _reloadDashboard();
+
+    if (previousType != null && hadLoadedReport) {
+      await viewReport(previousType, showSuccessMessage: false);
+    }
   }
 
-  void clearFilter() {
-    state = state.copyWith(filter: const ReportsFilter());
+  Future<void> clearFilter() async {
+    final defaultFilter = ReportsFilter.defaultLast30Days();
+    _logFilter(defaultFilter, reportType: null);
+
+    state = state.copyWith(
+      filter: defaultFilter,
+      clearActiveReport: true,
+      clearAppointmentsReport: true,
+      clearRevenueReport: true,
+      clearTechnicianPerformanceReport: true,
+      clearServicePopularityReport: true,
+      clearError: true,
+      clearSuccess: true,
+    );
+
+    await _reloadDashboard();
   }
 
   void setActiveReportType(ReportType? type) {
+    if (kDebugMode) {
+      debugPrint('[ReportsFilter] reportType=${type?.name ?? 'all'} (generate/export target)');
+    }
     state = state.copyWith(
       activeReport: type,
       clearActiveReport: type == null,
     );
   }
 
-  Future<void> viewReport(ReportType type) async {
+  Future<void> _reloadDashboard() async {
+    await _dashboardNotifier.load(
+      queryParameters: state.filter.toQueryParameters(),
+    );
+  }
+
+  Future<void> viewReport(ReportType type, {bool showSuccessMessage = true}) async {
+    _logFilter(state.filter, reportType: type);
+
     state = state.copyWith(
       activeReport: type,
       isLoadingReport: true,
@@ -164,39 +221,45 @@ class ReportsNotifier extends StateNotifier<ReportsState> {
           state = state.copyWith(
             appointmentsReport: report,
             isLoadingReport: false,
-            successMessage: 'Appointments report loaded.',
+            successMessage: showSuccessMessage ? 'Appointments report loaded.' : null,
           );
         case ReportType.revenue:
           final report = await _repository.getRevenueReport(state.filter);
           state = state.copyWith(
             revenueReport: report,
             isLoadingReport: false,
-            successMessage: 'Revenue report loaded.',
+            successMessage: showSuccessMessage ? 'Revenue report loaded.' : null,
           );
         case ReportType.technicianPerformance:
           final report = await _repository.getTechnicianPerformanceReport(state.filter);
           state = state.copyWith(
             technicianPerformanceReport: report,
             isLoadingReport: false,
-            successMessage: 'Technician performance report loaded.',
+            successMessage:
+                showSuccessMessage ? 'Technician performance report loaded.' : null,
           );
         case ReportType.servicePopularity:
           final report = await _repository.getServicePopularityReport(state.filter);
           state = state.copyWith(
             servicePopularityReport: report,
             isLoadingReport: false,
-            successMessage: 'Service popularity report loaded.',
+            successMessage: showSuccessMessage ? 'Service popularity report loaded.' : null,
           );
       }
     } catch (error) {
       state = state.copyWith(
         isLoadingReport: false,
         errorMessage: error.toString(),
+        clearAppointmentsReport: type == ReportType.appointments,
+        clearRevenueReport: type == ReportType.revenue,
+        clearTechnicianPerformanceReport: type == ReportType.technicianPerformance,
+        clearServicePopularityReport: type == ReportType.servicePopularity,
       );
     }
   }
 
   Future<void> downloadAppointmentsPdf() async {
+    _logFilter(state.filter, reportType: ReportType.appointments);
     await _downloadPdf(
       filePrefix: 'appointments-report',
       dialogTitle: 'Save Appointments Report',
@@ -207,6 +270,7 @@ class ReportsNotifier extends StateNotifier<ReportsState> {
   }
 
   Future<void> downloadRevenuePdf() async {
+    _logFilter(state.filter, reportType: ReportType.revenue);
     await _downloadPdf(
       filePrefix: 'revenue-report',
       dialogTitle: 'Save Revenue Report',
@@ -268,5 +332,8 @@ class ReportsNotifier extends StateNotifier<ReportsState> {
 }
 
 final reportsProvider = StateNotifierProvider<ReportsNotifier, ReportsState>((ref) {
-  return ReportsNotifier(ref.watch(reportsRepositoryProvider));
+  return ReportsNotifier(
+    ref.watch(reportsRepositoryProvider),
+    ref.read(dashboardProvider.notifier),
+  );
 });

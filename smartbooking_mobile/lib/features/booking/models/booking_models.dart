@@ -1,20 +1,21 @@
-import 'package:flutter/material.dart' show TimeOfDay;
-
 class CreateAppointmentRequest {
   const CreateAppointmentRequest({
     required this.serviceId,
     required this.startAt,
+    required this.technicianId,
     this.notes,
   });
 
   final String serviceId;
   final DateTime startAt;
+  final String technicianId;
   final String? notes;
 
   Map<String, dynamic> toJson() {
     return {
       'serviceId': serviceId,
       'startAt': startAt.toUtc().toIso8601String(),
+      'technicianId': technicianId,
       if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
     };
   }
@@ -43,32 +44,55 @@ class CreatedAppointment {
   final String statusName;
 }
 
-const bookingTimeSlots = <String>[
-  '09:00',
-  '10:00',
-  '11:00',
-  '13:00',
-  '14:00',
-  '15:00',
-  '16:00',
-];
+/// A real free slot returned by GET /api/availability.
+class AvailableSlot {
+  const AvailableSlot({
+    required this.startAt,
+    required this.endAt,
+    required this.localStartAt,
+    required this.technicians,
+  });
 
-DateTime combineDateAndTimeSlot(DateTime date, String timeSlot) {
-  final parts = timeSlot.split(':');
-  final hour = int.parse(parts[0]);
-  final minute = int.parse(parts[1]);
-  return DateTime(date.year, date.month, date.day, hour, minute);
+  factory AvailableSlot.fromJson(Map<String, dynamic> json) {
+    final technicians = (json['technicians'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .map(AvailableTechnician.fromJson)
+        .toList();
+
+    return AvailableSlot(
+      startAt: DateTime.tryParse(json['startAt']?.toString() ?? '') ?? DateTime.now(),
+      endAt: DateTime.tryParse(json['endAt']?.toString() ?? '') ?? DateTime.now(),
+      localStartAt:
+          DateTime.tryParse(json['localStartAt']?.toString() ?? '') ?? DateTime.now(),
+      technicians: technicians,
+    );
+  }
+
+  /// UTC instant sent to the backend when booking.
+  final DateTime startAt;
+  final DateTime endAt;
+
+  /// Business-local wall-clock time shown to the user.
+  final DateTime localStartAt;
+  final List<AvailableTechnician> technicians;
+
+  String get timeLabel {
+    final h = localStartAt.hour.toString().padLeft(2, '0');
+    final m = localStartAt.minute.toString().padLeft(2, '0');
+    return '$h:$m';
+  }
 }
 
-TimeOfDay? parseTimeSlot(String timeSlot) {
-  final parts = timeSlot.split(':');
-  if (parts.length != 2) {
-    return null;
+class AvailableTechnician {
+  const AvailableTechnician({required this.technicianId, required this.fullName});
+
+  factory AvailableTechnician.fromJson(Map<String, dynamic> json) {
+    return AvailableTechnician(
+      technicianId: json['technicianId']?.toString() ?? '',
+      fullName: json['fullName']?.toString() ?? '',
+    );
   }
-  final hour = int.tryParse(parts[0]);
-  final minute = int.tryParse(parts[1]);
-  if (hour == null || minute == null) {
-    return null;
-  }
-  return TimeOfDay(hour: hour, minute: minute);
+
+  final String technicianId;
+  final String fullName;
 }

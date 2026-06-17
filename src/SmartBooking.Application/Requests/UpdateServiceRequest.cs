@@ -20,5 +20,9 @@ public class UpdateServiceRequest
     [Range(1, int.MaxValue, ErrorMessage = "DurationMinutes must be greater than 0.")]
     public int DurationMinutes { get; set; }
 
+    [MaxLength(500)]
+    [Url(ErrorMessage = "ImageUrl must be a valid URL.")]
+    public string? ImageUrl { get; set; }
+
     public bool IsActive { get; set; } = true;
 }

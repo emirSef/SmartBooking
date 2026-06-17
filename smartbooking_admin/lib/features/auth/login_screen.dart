@@ -35,7 +35,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
 
     if (success && mounted) {
-      context.go('/dashboard');
+      final homeRoute = ref.read(authProvider).session?.homeRoute ?? '/dashboard';
+      context.go(homeRoute);
     }
   }
 
@@ -85,14 +86,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: 20),
                         Text(
-                          'SmartBooking Admin',
+                          'SmartBooking',
                           style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'Sign in to manage appointments, services, and reports.',
+                          'Sign in as an administrator or technician to manage your work.',
                           style: TextStyle(color: Color(0xFF64748B)),
                         ),
                         const SizedBox(height: 28),

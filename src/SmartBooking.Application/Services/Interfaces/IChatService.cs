@@ -21,8 +21,10 @@ public interface IChatService
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<ChatMessageDto>> GetMessagesAsync(
+    Task<PagedResult<ChatMessageDto>> GetMessagesAsync(
         Guid sessionId,
+        int page,
+        int pageSize,
         CurrentUserContext currentUser,
         CancellationToken cancellationToken = default);
 

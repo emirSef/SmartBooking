@@ -11,10 +11,12 @@ namespace SmartBooking.API.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
+    private readonly IUserProfileService _userProfileService;
 
-    public AuthController(IAuthService authService)
+    public AuthController(IAuthService authService, IUserProfileService userProfileService)
     {
         _authService = authService;
+        _userProfileService = userProfileService;
     }
 
     [AllowAnonymous]
@@ -50,5 +52,22 @@ public class AuthController : ControllerBase
         }
 
         return Ok(user);
+    }
+
+    /// <summary>Changes the current user's password after verifying the old one.</summary>
+    [Authorize]
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword(
+        [FromBody] ChangePasswordRequest request,
+        CancellationToken cancellationToken)
+    {
+        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (!Guid.TryParse(userIdClaim, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        await _userProfileService.ChangePasswordAsync(userId, request, cancellationToken);
+        return NoContent();
     }
 }

@@ -7,7 +7,9 @@ import '../../features/auth/providers/auth_provider.dart';
 import '../../features/dashboard/dashboard_screen.dart';
 import '../../features/reference_data/reference_data_screen.dart';
 import '../../features/reports/reports_screen.dart';
+import '../../features/reviews/reviews_screen.dart';
 import '../../features/services/services_screen.dart';
+import '../../features/users/users_screen.dart';
 import 'admin_shell.dart';
 
 class AdminHomeShell extends ConsumerWidget {
@@ -26,6 +28,8 @@ class AdminHomeShell extends ConsumerWidget {
     'Services Management',
     'Reports & Analytics',
     'Reference Data',
+    'Users & Technicians',
+    'Review Moderation',
   ];
 
   @override
@@ -48,6 +52,10 @@ class AdminHomeShell extends ConsumerWidget {
             context.go('/reports');
           case 4:
             context.go('/reference-data');
+          case 5:
+            context.go('/users');
+          case 6:
+            context.go('/reviews');
         }
       },
       onLogout: () async {
@@ -117,6 +125,30 @@ class ReferenceDataShellPage extends StatelessWidget {
     return const AdminHomeShell(
       selectedIndex: 4,
       child: ReferenceDataScreen(),
+    );
+  }
+}
+
+class UsersShellPage extends StatelessWidget {
+  const UsersShellPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const AdminHomeShell(
+      selectedIndex: 5,
+      child: UsersScreen(),
+    );
+  }
+}
+
+class ReviewsShellPage extends StatelessWidget {
+  const ReviewsShellPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const AdminHomeShell(
+      selectedIndex: 6,
+      child: ReviewsScreen(),
     );
   }
 }

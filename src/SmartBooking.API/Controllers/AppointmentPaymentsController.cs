@@ -39,6 +39,20 @@ public class AppointmentPaymentsController : ControllerBase
         return Ok(payment);
     }
 
+    /// <summary>Returns full payment history for an appointment, newest first.</summary>
+    [HttpGet("~/api/appointments/{appointmentId:guid}/payments")]
+    public async Task<ActionResult<IReadOnlyList<PaymentHistoryItemDto>>> GetHistory(
+        Guid appointmentId,
+        CancellationToken cancellationToken)
+    {
+        var history = await _paymentService.GetHistoryByAppointmentIdAsync(
+            appointmentId,
+            GetCurrentUser(),
+            cancellationToken);
+
+        return Ok(history);
+    }
+
     /// <summary>Creates a payment for a confirmed or completed appointment.</summary>
     [HttpPost("create")]
     public async Task<ActionResult<PaymentDetailsDto>> Create(

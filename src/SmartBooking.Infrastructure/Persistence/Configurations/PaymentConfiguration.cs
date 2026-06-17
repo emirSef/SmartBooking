@@ -18,6 +18,15 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
             .HasMaxLength(10)
             .HasDefaultValue("KM");
 
+        builder.Property(p => p.ChargedAmount)
+            .HasPrecision(18, 2);
+
+        builder.Property(p => p.ChargedCurrency)
+            .HasMaxLength(10);
+
+        builder.Property(p => p.ExchangeRate)
+            .HasPrecision(18, 6);
+
         builder.Property(p => p.TransactionReference)
             .HasMaxLength(200);
 
@@ -27,12 +36,12 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.RefundReason)
             .HasMaxLength(500);
 
-        builder.HasIndex(p => p.AppointmentId)
-            .IsUnique();
+        // Non-unique: an appointment can have multiple payment records (e.g. paid -> refunded -> paid again).
+        builder.HasIndex(p => p.AppointmentId);
 
         builder.HasOne(p => p.Appointment)
-            .WithOne(a => a.Payment)
-            .HasForeignKey<Payment>(p => p.AppointmentId)
+            .WithMany(a => a.Payments)
+            .HasForeignKey(p => p.AppointmentId)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(p => p.PaymentMethod)

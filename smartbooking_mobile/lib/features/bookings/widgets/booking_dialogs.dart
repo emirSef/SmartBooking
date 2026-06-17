@@ -133,11 +133,107 @@ Future<bool?> showCancelBookingDialog(BuildContext context) {
   );
 }
 
-void showReviewPlaceholderSnackBar(BuildContext context) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    const SnackBar(
-      content: Text('Reviews will be available soon.'),
-      behavior: SnackBarBehavior.floating,
-    ),
+class ReviewSubmission {
+  const ReviewSubmission({required this.rating, this.comment});
+
+  final int rating;
+  final String? comment;
+}
+
+/// Collects a 1-5 star rating and an optional comment for a completed booking.
+Future<ReviewSubmission?> showReviewDialog(
+  BuildContext context,
+  BookingAppointment appointment,
+) {
+  return showDialog<ReviewSubmission>(
+    context: context,
+    builder: (dialogContext) => _ReviewDialog(appointment: appointment),
   );
+}
+
+class _ReviewDialog extends StatefulWidget {
+  const _ReviewDialog({required this.appointment});
+
+  final BookingAppointment appointment;
+
+  @override
+  State<_ReviewDialog> createState() => _ReviewDialogState();
+}
+
+class _ReviewDialogState extends State<_ReviewDialog> {
+  final _commentController = TextEditingController();
+  int _rating = 5;
+
+  @override
+  void dispose() {
+    _commentController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.cardRadius)),
+      title: const Text('Rate this service'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.appointment.serviceName,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: AppTheme.textSecondary,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(5, (index) {
+                final starValue = index + 1;
+                return IconButton(
+                  onPressed: () => setState(() => _rating = starValue),
+                  iconSize: 34,
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  constraints: const BoxConstraints(),
+                  icon: Icon(
+                    starValue <= _rating ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: starValue <= _rating ? Colors.amber : AppTheme.textMuted,
+                  ),
+                );
+              }),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _commentController,
+              maxLines: 3,
+              maxLength: 1000,
+              decoration: const InputDecoration(
+                labelText: 'Comment (optional)',
+                hintText: 'Share your experience...',
+                alignLabelWithHint: true,
+              ),
+            ),
+          ],
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(
+            ReviewSubmission(
+              rating: _rating,
+              comment: _commentController.text,
+            ),
+          ),
+          style: FilledButton.styleFrom(backgroundColor: AppTheme.primaryBlue),
+          child: const Text('Submit Review'),
+        ),
+      ],
+    );
+  }
 }

@@ -11,6 +11,9 @@ class AdminShell extends StatelessWidget {
     required this.onLogout,
     required this.userName,
     required this.child,
+    this.portalSubtitle = 'Admin Portal',
+    this.roleLabel = 'Administrator',
+    this.destinations = defaultDestinations,
   });
 
   final String title;
@@ -19,13 +22,18 @@ class AdminShell extends StatelessWidget {
   final VoidCallback onLogout;
   final String userName;
   final Widget child;
+  final String portalSubtitle;
+  final String roleLabel;
+  final List<ShellNavItem> destinations;
 
-  static const destinations = [
-    _NavItem(icon: Icons.dashboard_outlined, label: 'Dashboard'),
-    _NavItem(icon: Icons.event_note_outlined, label: 'Appointments'),
-    _NavItem(icon: Icons.build_circle_outlined, label: 'Services'),
-    _NavItem(icon: Icons.assessment_outlined, label: 'Reports'),
-    _NavItem(icon: Icons.library_books_outlined, label: 'Reference Data'),
+  static const defaultDestinations = [
+    ShellNavItem(icon: Icons.dashboard_outlined, label: 'Dashboard'),
+    ShellNavItem(icon: Icons.event_note_outlined, label: 'Appointments'),
+    ShellNavItem(icon: Icons.build_circle_outlined, label: 'Services'),
+    ShellNavItem(icon: Icons.assessment_outlined, label: 'Reports'),
+    ShellNavItem(icon: Icons.library_books_outlined, label: 'Reference Data'),
+    ShellNavItem(icon: Icons.people_outline, label: 'Users'),
+    ShellNavItem(icon: Icons.rate_review_outlined, label: 'Reviews'),
   ];
 
   @override
@@ -38,6 +46,9 @@ class AdminShell extends StatelessWidget {
           _Sidebar(
             selectedIndex: selectedIndex,
             userName: userName,
+            portalSubtitle: portalSubtitle,
+            roleLabel: roleLabel,
+            destinations: destinations,
             onDestinationSelected: onDestinationSelected,
             onLogout: onLogout,
           ),
@@ -65,12 +76,18 @@ class _Sidebar extends StatelessWidget {
   const _Sidebar({
     required this.selectedIndex,
     required this.userName,
+    required this.portalSubtitle,
+    required this.roleLabel,
+    required this.destinations,
     required this.onDestinationSelected,
     required this.onLogout,
   });
 
   final int selectedIndex;
   final String userName;
+  final String portalSubtitle;
+  final String roleLabel;
+  final List<ShellNavItem> destinations;
   final ValueChanged<int> onDestinationSelected;
   final VoidCallback onLogout;
 
@@ -87,14 +104,18 @@ class _Sidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _SidebarBrand(userName: userName),
+          _SidebarBrand(
+            userName: userName,
+            portalSubtitle: portalSubtitle,
+            roleLabel: roleLabel,
+          ),
           const SizedBox(height: 8),
           Expanded(
             child: ListView.builder(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              itemCount: AdminShell.destinations.length,
+              itemCount: destinations.length,
               itemBuilder: (context, index) {
-                final item = AdminShell.destinations[index];
+                final item = destinations[index];
                 return _SidebarNavItem(
                   item: item,
                   selected: selectedIndex == index,
@@ -107,7 +128,7 @@ class _Sidebar extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 16),
             child: _SidebarNavItem(
-              item: const _NavItem(icon: Icons.logout_rounded, label: 'Logout'),
+              item: const ShellNavItem(icon: Icons.logout_rounded, label: 'Logout'),
               selected: false,
               isLogout: true,
               onTap: onLogout,
@@ -120,9 +141,15 @@ class _Sidebar extends StatelessWidget {
 }
 
 class _SidebarBrand extends StatelessWidget {
-  const _SidebarBrand({required this.userName});
+  const _SidebarBrand({
+    required this.userName,
+    required this.portalSubtitle,
+    required this.roleLabel,
+  });
 
   final String userName;
+  final String portalSubtitle;
+  final String roleLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -159,11 +186,11 @@ class _SidebarBrand extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'SmartBooking',
                       style: TextStyle(
                         color: Colors.white,
@@ -172,10 +199,10 @@ class _SidebarBrand extends StatelessWidget {
                         letterSpacing: -0.2,
                       ),
                     ),
-                    SizedBox(height: 2),
+                    const SizedBox(height: 2),
                     Text(
-                      'Admin Portal',
-                      style: TextStyle(
+                      portalSubtitle,
+                      style: const TextStyle(
                         color: AppTheme.sidebarTextMuted,
                         fontSize: 12,
                         fontWeight: FontWeight.w500,
@@ -228,8 +255,8 @@ class _SidebarBrand extends StatelessWidget {
                           fontSize: 13,
                         ),
                       ),
-                      const Text(
-                        'Administrator',
+                      Text(
+                        roleLabel,
                         style: TextStyle(
                           color: AppTheme.sidebarTextMuted,
                           fontSize: 11,
@@ -266,7 +293,7 @@ class _SidebarNavItem extends StatelessWidget {
     this.isLogout = false,
   });
 
-  final _NavItem item;
+  final ShellNavItem item;
   final bool selected;
   final bool isLogout;
   final VoidCallback onTap;
@@ -390,8 +417,8 @@ class _TopHeader extends StatelessWidget {
   }
 }
 
-class _NavItem {
-  const _NavItem({required this.icon, required this.label});
+class ShellNavItem {
+  const ShellNavItem({required this.icon, required this.label});
 
   final IconData icon;
   final String label;

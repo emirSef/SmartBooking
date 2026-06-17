@@ -23,6 +23,11 @@ public class Appointment : BaseEntity
     public AppointmentStatus AppointmentStatus { get; set; } = null!;
     public User? ApprovedByUser { get; set; }
     public User? CancelledByUser { get; set; }
-    public Payment? Payment { get; set; }
+    public ICollection<Payment> Payments { get; set; } = new List<Payment>();
     public Review? Review { get; set; }
+
+    /// <summary>The most recent (active) payment attempt. Older records are kept as financial history.</summary>
+    public Payment? LatestPayment => Payments
+        .OrderByDescending(p => p.CreatedAt)
+        .FirstOrDefault();
 }

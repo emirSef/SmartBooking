@@ -16,4 +16,6 @@ public class AppointmentDto
     public DateTime EndAt { get; set; }
     public string? Notes { get; set; }
     public DateTime CreatedAt { get; set; }
+    public int? PaymentStatusId { get; set; }
+    public string? PaymentStatusName { get; set; }
 }

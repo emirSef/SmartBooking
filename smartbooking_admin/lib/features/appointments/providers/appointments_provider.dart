@@ -127,14 +127,14 @@ class AppointmentsNotifier extends StateNotifier<AppointmentsState> {
     state = state.copyWith(clearSelection: true, clearDetails: true);
   }
 
-  Future<void> confirmAppointment(String id) async {
+  Future<void> confirmAppointment(String id, {required String technicianId}) async {
     state = state.copyWith(isActionInProgress: true, clearError: true);
 
     try {
-      final details = await _repository.confirm(id);
+      final details = await _repository.confirm(id, technicianId: technicianId);
       state = state.copyWith(
         isActionInProgress: false,
-        successMessage: 'Appointment confirmed successfully.',
+        successMessage: 'Appointment confirmed and technician assigned.',
         selectedId: id,
         selectedDetails: details,
       );
@@ -144,6 +144,34 @@ class AppointmentsNotifier extends StateNotifier<AppointmentsState> {
         isActionInProgress: false,
         errorMessage: error.toString(),
       );
+      rethrow;
+    }
+  }
+
+  Future<void> assignTechnician({
+    required String appointmentId,
+    required String technicianId,
+  }) async {
+    state = state.copyWith(isActionInProgress: true, clearError: true);
+
+    try {
+      final details = await _repository.assignTechnician(
+        appointmentId: appointmentId,
+        technicianId: technicianId,
+      );
+      state = state.copyWith(
+        isActionInProgress: false,
+        successMessage: 'Technician assigned successfully.',
+        selectedId: appointmentId,
+        selectedDetails: details,
+      );
+      await loadAppointments();
+    } catch (error) {
+      state = state.copyWith(
+        isActionInProgress: false,
+        errorMessage: error.toString(),
+      );
+      rethrow;
     }
   }
 
@@ -179,6 +207,35 @@ class AppointmentsNotifier extends StateNotifier<AppointmentsState> {
         selectedDetails: details,
       );
       await loadAppointments(resetPage: true);
+    } catch (error) {
+      state = state.copyWith(
+        isActionInProgress: false,
+        errorMessage: error.toString(),
+      );
+      rethrow;
+    }
+  }
+
+  Future<void> refundPayment({
+    required String paymentId,
+    required bool useStripe,
+    String? reason,
+  }) async {
+    state = state.copyWith(isActionInProgress: true, clearError: true);
+
+    try {
+      final details = await _repository.refundPayment(
+        paymentId: paymentId,
+        useStripe: useStripe,
+        reason: reason,
+      );
+      state = state.copyWith(
+        isActionInProgress: false,
+        successMessage: 'Payment refunded successfully.',
+        selectedId: details.id,
+        selectedDetails: details,
+      );
+      await loadAppointments();
     } catch (error) {
       state = state.copyWith(
         isActionInProgress: false,

@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../storage/token_storage.dart';
 import 'auth_session.dart';
+import 'jwt_utils.dart';
 
 class AuthRepository {
   AuthRepository(this._apiClient, this._tokenStorage);
@@ -11,21 +12,69 @@ class AuthRepository {
   final ApiClient _apiClient;
   final TokenStorage _tokenStorage;
 
+  /// Validates the stored session on app start:
+  /// 1. the token must exist and must not be expired (exp claim check),
+  /// 2. GET /api/auth/me must accept it - roles and names come from the
+  ///    server, not from local assumptions.
+  /// Falls back to token claims only when the API is unreachable (offline).
   Future<AuthSession?> loadStoredSession() async {
     final token = await _tokenStorage.readToken();
     if (token == null || token.isEmpty) {
       return null;
     }
 
-    final name = await _tokenStorage.readUserName();
-    final email = await _tokenStorage.readUserEmail();
+    if (JwtUtils.isExpired(token)) {
+      await _tokenStorage.clear();
+      return null;
+    }
 
-    return AuthSession(
-      accessToken: token,
-      fullName: name ?? 'Customer',
-      email: email ?? '',
-      roles: const ['Customer'],
-    );
+    try {
+      final response = await _apiClient.get<Map<String, dynamic>>('/api/auth/me');
+      final data = response.data;
+      if (data == null) {
+        await _tokenStorage.clear();
+        return null;
+      }
+
+      final roles = (data['roles'] as List<dynamic>? ?? [])
+          .map((role) => role.toString())
+          .toList();
+      final firstName = data['firstName']?.toString() ?? '';
+      final lastName = data['lastName']?.toString() ?? '';
+      final email = data['email']?.toString() ?? '';
+      final fullName = '$firstName $lastName'.trim();
+
+      await _tokenStorage.saveSession(
+        token: token,
+        fullName: fullName.isEmpty ? email : fullName,
+        email: email,
+      );
+
+      return AuthSession(
+        accessToken: token,
+        fullName: fullName.isEmpty ? email : fullName,
+        email: email,
+        roles: roles,
+      );
+    } on DioException catch (error) {
+      final statusCode = error.response?.statusCode;
+      if (statusCode == 401 || statusCode == 403 || statusCode == 404) {
+        await _tokenStorage.clear();
+        return null;
+      }
+
+      // API unreachable: keep the session offline using validated token claims.
+      final name = await _tokenStorage.readUserName();
+      final email = await _tokenStorage.readUserEmail();
+      final roles = JwtUtils.extractRoles(token);
+
+      return AuthSession(
+        accessToken: token,
+        fullName: name ?? email ?? '',
+        email: email ?? '',
+        roles: roles.isEmpty ? const ['Customer'] : roles,
+      );
+    }
   }
 
   Future<AuthSession> login({

@@ -174,6 +174,7 @@ class PriceDetailsCard extends StatelessWidget {
     required this.discount,
     required this.total,
     required this.currency,
+    this.stripeChargeLabel,
   });
 
   final double servicePrice;
@@ -181,6 +182,7 @@ class PriceDetailsCard extends StatelessWidget {
   final double discount;
   final double total;
   final String currency;
+  final String? stripeChargeLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -227,6 +229,39 @@ class PriceDetailsCard extends StatelessWidget {
               ),
             ],
           ),
+          if (stripeChargeLabel != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryBlue.withValues(alpha: 0.06),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.primaryBlue.withValues(alpha: 0.12)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    size: 18,
+                    color: AppTheme.primaryBlue.withValues(alpha: 0.9),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Your card will be charged $stripeChargeLabel via Stripe. '
+                      'The total above is shown in $currency for your reference.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: AppTheme.textSecondary,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

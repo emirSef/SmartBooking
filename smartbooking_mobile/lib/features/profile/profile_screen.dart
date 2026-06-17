@@ -10,7 +10,6 @@ import 'providers/avatar_provider.dart';
 import 'providers/profile_provider.dart';
 import '../../shared/widgets/user_avatar.dart';
 import 'widgets/account_details_card.dart';
-import 'widgets/notification_settings_card.dart';
 import 'widgets/payment_history_card.dart';
 import 'widgets/profile_header_bar.dart';
 import 'widgets/profile_header_card.dart';
@@ -193,21 +192,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       preferredContact: profileState.preferredContact,
                       onPreferredContactChanged: (method) {
                         ref.read(profileProvider.notifier).setPreferredContact(method);
-                      },
-                    ),
-                    const SizedBox(height: AppSpacing.section),
-                    NotificationSettingsCard(
-                      appointmentReminders: profileState.appointmentReminders,
-                      paymentNotifications: profileState.paymentNotifications,
-                      aiRecommendations: profileState.aiRecommendations,
-                      onAppointmentRemindersChanged: (value) {
-                        ref.read(profileProvider.notifier).setAppointmentReminders(value);
-                      },
-                      onPaymentNotificationsChanged: (value) {
-                        ref.read(profileProvider.notifier).setPaymentNotifications(value);
-                      },
-                      onAiRecommendationsChanged: (value) {
-                        ref.read(profileProvider.notifier).setAiRecommendations(value);
                       },
                     ),
                     const SizedBox(height: 24),

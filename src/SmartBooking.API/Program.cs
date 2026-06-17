@@ -6,11 +6,18 @@ using SmartBooking.API;
 using SmartBooking.API.Middleware;
 using SmartBooking.Application;
 using SmartBooking.Application.Settings;
+using SmartBooking.Core.Common;
 using SmartBooking.Infrastructure;
 
 DotEnvLoader.LoadFromRepositoryRoot();
 
 var builder = WebApplication.CreateBuilder(args);
+
+var businessTimeZone = builder.Configuration["BusinessTimeZone"]
+    ?? builder.Configuration[$"{BusinessTimeZoneSettings.SectionName}:Id"]
+    ?? Environment.GetEnvironmentVariable("BUSINESS_TIME_ZONE")
+    ?? "Europe/Sarajevo";
+BusinessTime.Configure(businessTimeZone);
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
