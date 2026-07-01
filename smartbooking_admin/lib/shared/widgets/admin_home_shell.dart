@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/appointments/appointments_screen.dart';
 import '../../features/auth/providers/auth_provider.dart';
 import '../../features/dashboard/dashboard_screen.dart';
+import '../../features/notifications/notifications_screen.dart';
 import '../../features/reference_data/reference_data_screen.dart';
 import '../../features/reports/reports_screen.dart';
 import '../../features/reviews/reviews_screen.dart';
@@ -30,6 +31,7 @@ class AdminHomeShell extends ConsumerWidget {
     'Reference Data',
     'Users & Technicians',
     'Review Moderation',
+    'Notifications',
   ];
 
   @override
@@ -56,6 +58,8 @@ class AdminHomeShell extends ConsumerWidget {
             context.go('/users');
           case 6:
             context.go('/reviews');
+          case 7:
+            context.go('/notifications');
         }
       },
       onLogout: () async {
@@ -149,6 +153,18 @@ class ReviewsShellPage extends StatelessWidget {
     return const AdminHomeShell(
       selectedIndex: 6,
       child: ReviewsScreen(),
+    );
+  }
+}
+
+class NotificationsShellPage extends StatelessWidget {
+  const NotificationsShellPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return const AdminHomeShell(
+      selectedIndex: 7,
+      child: NotificationsScreen(),
     );
   }
 }

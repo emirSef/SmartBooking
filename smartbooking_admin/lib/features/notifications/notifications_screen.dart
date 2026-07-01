@@ -23,7 +23,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(notificationsProvider.notifier).load(resetPage: true));
+    Future.microtask(() {
+      final notifier = ref.read(notificationsProvider.notifier);
+      notifier.load(resetPage: true);
+      notifier.startPolling();
+    });
+  }
+
+  @override
+  void dispose() {
+    ref.read(notificationsProvider.notifier).stopPolling();
+    super.dispose();
   }
 
   void _showSnackBar(String message, {required bool isError}) {
@@ -125,7 +135,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       SizedBox(
                         width: 160,
                         child: DropdownButtonFormField<bool?>(
-                          value: _readFilter,
+                          initialValue: _readFilter,
                           decoration: const InputDecoration(labelText: 'Filter'),
                           items: const [
                             DropdownMenuItem(value: null, child: Text('All')),
@@ -143,7 +153,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       const SizedBox(width: 12),
                       if (hasUnread)
                         StatusChip(
-                          label: '$hasUnread unread',
+                          label: '${state.unreadCount} unread',
                           variant: StatusChipVariant.info,
                         ),
                     ],

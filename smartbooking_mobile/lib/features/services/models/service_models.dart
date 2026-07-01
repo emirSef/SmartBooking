@@ -72,6 +72,7 @@ class ServiceItem {
     this.reviewCount,
     this.reason,
     this.isActive = true,
+    this.imageUrl,
   });
 
   factory ServiceItem.fromJson(Map<String, dynamic> json) {
@@ -92,6 +93,7 @@ class ServiceItem {
       averageRating: _toDoubleOrNull(json['averageRating'] ?? json['AverageRating']),
       reviewCount: _toIntOrNull(json['reviewCount'] ?? json['ReviewCount']),
       isActive: _toBool(json['isActive'] ?? json['IsActive'], fallback: true),
+      imageUrl: _readNullableString(json, const ['imageUrl', 'ImageUrl']),
     );
   }
 
@@ -116,6 +118,7 @@ class ServiceItem {
         const ['reason', 'Reason'],
         fallback: 'Recommended for you',
       ),
+      imageUrl: _readNullableString(json, const ['imageUrl', 'ImageUrl']),
     );
   }
 
@@ -130,6 +133,7 @@ class ServiceItem {
   final int? reviewCount;
   final String? reason;
   final bool isActive;
+  final String? imageUrl;
 
   String get shortDescription {
     final text = description.trim();
@@ -227,6 +231,11 @@ String _readString(
     }
   }
   return fallback;
+}
+
+String? _readNullableString(Map<String, dynamic> json, List<String> keys) {
+  final value = _readString(json, keys);
+  return value.isEmpty ? null : value;
 }
 
 int _toInt(Object? value) {

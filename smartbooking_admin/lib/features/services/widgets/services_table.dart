@@ -90,20 +90,7 @@ class ServicesTable extends StatelessWidget {
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Container(
-                                      width: 36,
-                                      height: 36,
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.primaryBlue
-                                            .withValues(alpha: 0.10),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Icon(
-                                        Icons.handyman_outlined,
-                                        size: 18,
-                                        color: AppTheme.primaryBlue,
-                                      ),
-                                    ),
+                                    _ServiceThumbnail(imageUrl: item.imageUrl),
                                     const SizedBox(width: 12),
                                     Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,6 +169,45 @@ class ServicesTable extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _ServiceThumbnail extends StatelessWidget {
+  const _ServiceThumbnail({this.imageUrl});
+
+  final String? imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = imageUrl?.trim() ?? '';
+    final placeholder = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(
+        color: AppTheme.primaryBlue.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: const Icon(
+        Icons.handyman_outlined,
+        size: 18,
+        color: AppTheme.primaryBlue,
+      ),
+    );
+
+    if (url.isEmpty) {
+      return placeholder;
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Image.network(
+        url,
+        width: 36,
+        height: 36,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => placeholder,
+      ),
     );
   }
 }

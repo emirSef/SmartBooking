@@ -18,7 +18,17 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(notificationsProvider.notifier).refresh());
+    Future.microtask(() {
+      final notifier = ref.read(notificationsProvider.notifier);
+      notifier.refresh();
+      notifier.startPolling();
+    });
+  }
+
+  @override
+  void dispose() {
+    ref.read(notificationsProvider.notifier).stopPolling();
+    super.dispose();
   }
 
   @override

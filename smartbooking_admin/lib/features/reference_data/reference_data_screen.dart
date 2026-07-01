@@ -31,7 +31,7 @@ class _ReferenceDataScreenState extends ConsumerState<ReferenceDataScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     Future.microtask(() {
       ref.read(categoriesProvider.notifier).load(resetPage: true);
       ref.read(citiesProvider.notifier).initialize();
@@ -116,6 +116,7 @@ class _ReferenceDataScreenState extends ConsumerState<ReferenceDataScreen>
             tabs: const [
               Tab(text: 'Categories'),
               Tab(text: 'Cities'),
+              Tab(text: 'System Lookups'),
             ],
           ),
           const SizedBox(height: 16),
@@ -125,6 +126,7 @@ class _ReferenceDataScreenState extends ConsumerState<ReferenceDataScreen>
               children: [
                 _CategoriesTab(searchController: _categorySearchController),
                 _CitiesTab(searchController: _citySearchController),
+                const _SystemLookupsTab(),
               ],
             ),
           ),
@@ -470,6 +472,277 @@ class _CitiesTabState extends ConsumerState<_CitiesTab> {
                 ),
         ),
       ],
+    );
+  }
+}
+
+/// Read-only view of system-managed lookups. Countries, appointment statuses,
+/// payment statuses, payment methods and roles drive backend business rules and
+/// are intentionally not editable from the admin UI.
+class _SystemLookupsTab extends ConsumerWidget {
+  const _SystemLookupsTab();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final lookupsAsync = ref.watch(systemLookupsProvider);
+
+    return lookupsAsync.when(
+      loading: () => const LoadingView(message: 'Loading system lookups...'),
+      error: (error, _) => ErrorView(
+        message: error.toString(),
+        onRetry: () => ref.invalidate(systemLookupsProvider),
+      ),
+      data: (lookups) {
+        final system = lookups.system;
+        return SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryBlue.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppTheme.primaryBlue.withValues(alpha: 0.15),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.lock_outline, size: 18, color: AppTheme.primaryBlue),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'These values are system-managed and drive business rules '
+                        '(booking flow, payments, permissions). They are shown here '
+                        'read-only and cannot be edited from the admin app.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppTheme.textSecondary,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              _ReadOnlyLookupCard(
+                title: 'Countries',
+                subtitle: 'Available countries used when defining cities.',
+                icon: Icons.public_rounded,
+                rows: [
+                  for (final country in lookups.countries)
+                    _ReadOnlyLookupRow(
+                      primary: country.name,
+                      secondary: country.isoCode,
+                      isActive: country.isActive,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _ReadOnlyLookupCard(
+                title: 'Appointment Statuses',
+                subtitle: 'Lifecycle states an appointment can move through.',
+                icon: Icons.event_available_outlined,
+                rows: [
+                  for (final item in system.appointmentStatuses)
+                    _ReadOnlyLookupRow(
+                      primary: item.name,
+                      secondary: item.code,
+                      isActive: item.isActive,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _ReadOnlyLookupCard(
+                title: 'Payment Methods',
+                subtitle: 'Supported ways customers can pay for a booking.',
+                icon: Icons.credit_card_outlined,
+                rows: [
+                  for (final item in system.paymentMethods)
+                    _ReadOnlyLookupRow(
+                      primary: item.name,
+                      secondary: item.code,
+                      isActive: item.isActive,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _ReadOnlyLookupCard(
+                title: 'Payment Statuses',
+                subtitle: 'States a payment can be in.',
+                icon: Icons.receipt_long_outlined,
+                rows: [
+                  for (final item in system.paymentStatuses)
+                    _ReadOnlyLookupRow(
+                      primary: item.name,
+                      secondary: item.code,
+                      isActive: item.isActive,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              _ReadOnlyLookupCard(
+                title: 'Roles',
+                subtitle: 'Account roles that control access across the platform.',
+                icon: Icons.badge_outlined,
+                rows: [
+                  for (final item in system.roles)
+                    _ReadOnlyLookupRow(
+                      primary: item.name,
+                      secondary: item.code,
+                      isActive: item.isActive,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ReadOnlyLookupCard extends StatelessWidget {
+  const _ReadOnlyLookupCard({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.rows,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<Widget> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryBlue.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, size: 19, color: AppTheme.primaryBlue),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppTheme.textMuted,
+                            ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const StatusChip(
+                  label: 'Read-only',
+                  variant: StatusChipVariant.neutral,
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          if (rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Text(
+                'No values available.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppTheme.textMuted,
+                    ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Column(
+                children: [
+                  for (var i = 0; i < rows.length; i++) ...[
+                    if (i > 0) const Divider(height: 1, indent: 12, endIndent: 12),
+                    rows[i],
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReadOnlyLookupRow extends StatelessWidget {
+  const _ReadOnlyLookupRow({
+    required this.primary,
+    required this.secondary,
+    required this.isActive,
+  });
+
+  final String primary;
+  final String secondary;
+  final bool isActive;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasSecondary = secondary.trim().isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  primary,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                if (hasSecondary) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    secondary,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.textMuted,
+                        ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          StatusChip(
+            label: isActive ? 'Active' : 'Inactive',
+            variant: isActive ? StatusChipVariant.success : StatusChipVariant.neutral,
+          ),
+        ],
+      ),
     );
   }
 }

@@ -53,6 +53,7 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
   late final TextEditingController _descriptionController;
   late final TextEditingController _priceController;
   late final TextEditingController _durationController;
+  late final TextEditingController _imageUrlController;
   late String? _selectedCategoryId;
   late bool _isActive;
 
@@ -70,6 +71,7 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
     _durationController = TextEditingController(
       text: service?.durationMinutes.toString() ?? '',
     );
+    _imageUrlController = TextEditingController(text: service?.imageUrl ?? '');
     _selectedCategoryId = service?.serviceCategoryId ?? widget.categories.first.id;
     _isActive = service?.isActive ?? true;
   }
@@ -80,7 +82,26 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
     _descriptionController.dispose();
     _priceController.dispose();
     _durationController.dispose();
+    _imageUrlController.dispose();
     super.dispose();
+  }
+
+  String? _validateImageUrl(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) {
+      return null; // Optional field.
+    }
+    if (text.length > 500) {
+      return 'Image URL must be at most 500 characters.';
+    }
+    final uri = Uri.tryParse(text);
+    if (uri == null ||
+        !uri.hasScheme ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        !uri.hasAuthority) {
+      return 'Enter a valid http(s) image URL.';
+    }
+    return null;
   }
 
   void _submit() {
@@ -92,6 +113,7 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
       return;
     }
 
+    final imageUrl = _imageUrlController.text.trim();
     Navigator.of(context).pop(
       ServiceFormData(
         name: _nameController.text,
@@ -100,6 +122,7 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
         price: double.parse(_priceController.text.trim()),
         durationMinutes: int.parse(_durationController.text.trim()),
         isActive: _isActive,
+        imageUrl: imageUrl.isEmpty ? null : imageUrl,
       ),
     );
   }
@@ -190,6 +213,19 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
                     return null;
                   },
                 ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _imageUrlController,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Image URL (optional)',
+                    hintText: 'https://example.com/service.jpg',
+                    prefixIcon: Icon(Icons.image_outlined),
+                  ),
+                  validator: _validateImageUrl,
+                  onChanged: (_) => setState(() {}),
+                ),
+                _ServiceImagePreview(url: _imageUrlController.text.trim()),
                 if (_isEdit) ...[
                   const SizedBox(height: 12),
                   SwitchListTile(
@@ -214,6 +250,48 @@ class _ServiceFormDialogState extends State<_ServiceFormDialog> {
           child: Text(_isEdit ? 'Save Changes' : 'Create Service'),
         ),
       ],
+    );
+  }
+}
+
+class _ServiceImagePreview extends StatelessWidget {
+  const _ServiceImagePreview({required this.url});
+
+  final String url;
+
+  bool get _isValid {
+    if (url.isEmpty) {
+      return false;
+    }
+    final uri = Uri.tryParse(url);
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.hasAuthority;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_isValid) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: Image.network(
+          url,
+          height: 120,
+          width: double.infinity,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) => Container(
+            height: 120,
+            alignment: Alignment.center,
+            color: Colors.black.withValues(alpha: 0.04),
+            child: const Text('Preview unavailable for this URL'),
+          ),
+        ),
+      ),
     );
   }
 }

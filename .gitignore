@@ -7,6 +7,8 @@
 
 # Release artifacts (upload via GitHub Releases, not source control)
 release-package/
+release-final/
+release-staging-*/
 fit-build-*.zip
 
 # .NET

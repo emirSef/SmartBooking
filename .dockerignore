@@ -12,3 +12,13 @@
 **/terminals
 **/*.md
 !README.md
+
+# Flutter clients are not part of the .NET backend build context.
+smartbooking_mobile/
+smartbooking_admin/
+
+# Release artifacts and packaged builds.
+release-staging-*/
+*.zip
+**/*.apk
+

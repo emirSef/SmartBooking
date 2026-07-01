@@ -1,39 +1,29 @@
-## SmartBooking — final demo release
+## Sadržaj arhive
 
-Final stabilization pass for RS2 demo: backend code-review fixes, expanded admin desktop app, mobile booking improvements, and UI stability.
+- **app-release.apk** — Android mobilna aplikacija (release)
+- **smartbooking_admin_windows_release/** — Windows desktop admin aplikacija
 
-### Backend
-- Stripe: display currency (KM) vs charged currency (EUR) with configurable exchange rate
-- Payment history: multiple payment rows per appointment; repay after refund without losing audit trail
-- Business timezone (Europe/Sarajevo) for filters, reports, and availability
-- Appointment confirm requires valid technician assignment with full revalidation
-- GET /api/availability — real technician availability slots for mobile booking
-- Technicians, users, reviews moderation APIs (notification backend unchanged)
+## Pokretanje
 
-### Admin desktop
-- Technicians, users, reviews moderation, technician portal
-- Confirm/assign technician dialogs, refund flow, payment history in appointment details
-- Dashboard + Reports Smart Insights; layout freeze fixed
-- Notifications UI removed from sidebar (no polling)
+1. Backend API: `dotnet run --project src/SmartBooking.API` (http://localhost:5017)
+2. Desktop: pokrenuti `smartbooking_admin.exe` iz Release foldera
+3. Mobile: instalirati APK na emulator/uređaj (API: http://10.0.2.2:5017)
 
-### Mobile
-- Real availability slots from API (no hardcoded times); sends technicianId on booking
-- Payment checkout shows charged EUR amount; pay-again after refund
-- Notifications UI/bell removed (no polling)
+## Konfiguracija
 
-### Run locally
-1. Backend: `dotnet run --project src/SmartBooking.API` → http://localhost:5017
-2. Admin: `flutter run -d windows --dart-define=API_BASE_URL=http://localhost:5017`
-3. Mobile: `flutter run --dart-define=API_BASE_URL=http://10.0.2.2:5017`
+Tajne (`.env`) nisu uključene u ovaj release. Koristiti `.env.example` i `.env-tajne.zip` iz repozitorija (šifra dostavljena na DL).
 
-### Test credentials
+## Test kredencijali
+
 - Admin: `admin@smartbooking.local` / `Password123!`
 - Customer: `customer1@smartbooking.local` / `Password123!`
-- Technician: use seeded technician account from README / seed data
+- Technician: koristiti seed technican nalog iz README / seed podataka
 
-### Secrets
-`.env` is not included. Use `.env.example` and project secrets archive if provided separately.
+## Novo u ovoj verziji
 
-### Build release binaries (optional)
-- Admin Windows: `flutter build windows --release --dart-define=API_BASE_URL=http://localhost:5017`
-- Mobile APK: `flutter build apk --release --dart-define=API_BASE_URL=http://10.0.2.2:5017 --dart-define=STRIPE_PUBLISHABLE_KEY=pk_test_...`
+- Stripe: prikaz cijena u KM, naplata u EUR (konfigurabilan tečaj)
+- Historija plaćanja i ponovna uplata nakon refunda
+- Poslovna vremenska zona Europe/Sarajevo
+- Potvrda termina zahtijeva tehničara; mobilno zakazivanje koristi stvarne slobodne termine
+- Admin: tehničari, korisnici, moderacija recenzija, technician portal
+- Dashboard stabilizacija; notifikacije uklonjene iz UI-a (bez pollinga)

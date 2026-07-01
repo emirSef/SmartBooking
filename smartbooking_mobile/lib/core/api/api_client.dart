@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../app_globals.dart';
 import '../storage/token_storage.dart';
 import 'api_config.dart';
 
@@ -27,11 +28,18 @@ class AuthInterceptor extends Interceptor {
     ErrorInterceptorHandler handler,
   ) async {
     final statusCode = err.response?.statusCode;
+    final path = err.requestOptions.path;
     // Expired or invalid token: clear the session and send the user to login
     // instead of leaving the UI in a fake "logged in" state.
     if (statusCode == 401) {
       await _tokenStorage.clear();
       _getOnUnauthorized()?.call();
+    } else if (statusCode == 403 && !path.contains('/api/auth/')) {
+      // Authenticated but not allowed: keep the session, just inform the user.
+      showGlobalMessage(
+        'You do not have permission to perform this action.',
+        isError: true,
+      );
     }
     handler.next(err);
   }

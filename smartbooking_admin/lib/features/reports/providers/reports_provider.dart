@@ -2,6 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:printing/printing.dart';
 
 import '../../../core/providers/core_providers.dart';
 import '../../dashboard/providers/dashboard_provider.dart';
@@ -25,6 +26,7 @@ class ReportsState {
     this.isInitializing = false,
     this.isLoadingReport = false,
     this.isDownloadingPdf = false,
+    this.isPreparingPrint = false,
     this.errorMessage,
     this.successMessage,
   });
@@ -40,6 +42,7 @@ class ReportsState {
   final bool isInitializing;
   final bool isLoadingReport;
   final bool isDownloadingPdf;
+  final bool isPreparingPrint;
   final String? errorMessage;
   final String? successMessage;
 
@@ -70,6 +73,7 @@ class ReportsState {
     bool? isInitializing,
     bool? isLoadingReport,
     bool? isDownloadingPdf,
+    bool? isPreparingPrint,
     String? errorMessage,
     String? successMessage,
     bool clearError = false,
@@ -97,6 +101,7 @@ class ReportsState {
       isInitializing: isInitializing ?? this.isInitializing,
       isLoadingReport: isLoadingReport ?? this.isLoadingReport,
       isDownloadingPdf: isDownloadingPdf ?? this.isDownloadingPdf,
+      isPreparingPrint: isPreparingPrint ?? this.isPreparingPrint,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       successMessage: clearSuccess ? null : (successMessage ?? this.successMessage),
     );
@@ -278,6 +283,57 @@ class ReportsNotifier extends StateNotifier<ReportsState> {
       successMessage: 'Revenue PDF saved successfully.',
       errorFallback: 'Failed to download revenue PDF.',
     );
+  }
+
+  Future<void> printAppointmentsPdf() async {
+    _logFilter(state.filter, reportType: ReportType.appointments);
+    await _printPdf(
+      documentName: 'appointments-report',
+      loader: () => _repository.downloadAppointmentsPdf(state.filter),
+      errorFallback: 'Failed to open appointments PDF for printing.',
+    );
+  }
+
+  Future<void> printRevenuePdf() async {
+    _logFilter(state.filter, reportType: ReportType.revenue);
+    await _printPdf(
+      documentName: 'revenue-report',
+      loader: () => _repository.downloadRevenuePdf(state.filter),
+      errorFallback: 'Failed to open revenue PDF for printing.',
+    );
+  }
+
+  /// Opens the generated PDF in the system print / print-preview dialog using
+  /// the `printing` package (works on Windows desktop). This is separate from
+  /// the download flow, which still saves a copy to disk.
+  Future<void> _printPdf({
+    required String documentName,
+    required Future<List<int>> Function() loader,
+    required String errorFallback,
+  }) async {
+    state = state.copyWith(
+      isPreparingPrint: true,
+      clearError: true,
+      clearSuccess: true,
+    );
+
+    try {
+      final bytes = await loader();
+      final printed = await Printing.layoutPdf(
+        name: documentName,
+        onLayout: (_) async => Uint8List.fromList(bytes),
+      );
+
+      state = state.copyWith(
+        isPreparingPrint: false,
+        successMessage: printed ? 'Report sent to printer.' : null,
+      );
+    } catch (error) {
+      state = state.copyWith(
+        isPreparingPrint: false,
+        errorMessage: error.toString().isNotEmpty ? error.toString() : errorFallback,
+      );
+    }
   }
 
   Future<void> _downloadPdf({

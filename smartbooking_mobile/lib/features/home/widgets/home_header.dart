@@ -8,9 +8,11 @@ class HomeHeader extends StatelessWidget {
   const HomeHeader({
     super.key,
     required this.firstName,
+    this.onNotifications,
   });
 
   final String firstName;
+  final VoidCallback? onNotifications;
 
   @override
   Widget build(BuildContext context) {
@@ -32,6 +34,15 @@ class HomeHeader extends StatelessWidget {
                 ),
           ),
           const Spacer(),
+          if (onNotifications != null)
+            IconButton(
+              onPressed: onNotifications,
+              tooltip: 'Notifications',
+              icon: const Icon(
+                Icons.notifications_none_rounded,
+                color: AppTheme.textSecondary,
+              ),
+            ),
           UserAvatar(
             initial: initial,
             radius: 18,

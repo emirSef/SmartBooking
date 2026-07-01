@@ -9,6 +9,7 @@ import '../../features/bookings/bookings_screen.dart';
 import '../../features/booking/booking_screen.dart';
 import '../../features/chatbot/chatbot_screen.dart';
 import '../../features/home/home_screen.dart';
+import '../../features/notifications/notifications_screen.dart';
 import '../../features/payments/payment_checkout_screen.dart';
 import '../../features/payments/payments_screen.dart';
 import '../../features/profile/change_password_screen.dart';
@@ -90,6 +91,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => BookingScreen(
           serviceId: state.pathParameters['serviceId']!,
         ),
+      ),
+      GoRoute(
+        path: '/notifications',
+        parentNavigatorKey: _rootNavigatorKey,
+        builder: (context, state) => const NotificationsScreen(),
       ),
       GoRoute(
         path: '/profile/edit',

@@ -62,7 +62,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            HomeHeader(firstName: firstName),
+            HomeHeader(
+              firstName: firstName,
+              onNotifications: () => context.push('/notifications'),
+            ),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _refresh,

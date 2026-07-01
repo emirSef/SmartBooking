@@ -83,18 +83,7 @@ class ServiceDetailsPanel extends StatelessWidget {
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Container(
-                                  width: 52,
-                                  height: 52,
-                                  decoration: BoxDecoration(
-                                    gradient: AppTheme.brandGradient,
-                                    borderRadius: BorderRadius.circular(14),
-                                  ),
-                                  child: const Icon(
-                                    Icons.handyman_outlined,
-                                    color: Colors.white,
-                                  ),
-                                ),
+                                _DetailsThumbnail(imageUrl: service!.imageUrl),
                                 const SizedBox(width: 14),
                                 Expanded(
                                   child: Column(
@@ -200,6 +189,44 @@ class ServiceDetailsPanel extends StatelessWidget {
                       ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _DetailsThumbnail extends StatelessWidget {
+  const _DetailsThumbnail({this.imageUrl});
+
+  final String? imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = imageUrl?.trim() ?? '';
+    final placeholder = Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        gradient: AppTheme.brandGradient,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: const Icon(
+        Icons.handyman_outlined,
+        color: Colors.white,
+      ),
+    );
+
+    if (url.isEmpty) {
+      return placeholder;
+    }
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(14),
+      child: Image.network(
+        url,
+        width: 52,
+        height: 52,
+        fit: BoxFit.cover,
+        errorBuilder: (context, error, stackTrace) => placeholder,
       ),
     );
   }

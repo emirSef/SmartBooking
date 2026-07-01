@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/providers/core_providers.dart';
 import '../data/notifications_repository.dart';
 import '../models/notification_models.dart';
+
+/// How often the notifications list auto-refreshes while the screen is open.
+const _notificationsPollInterval = Duration(seconds: 45);
 
 final notificationsRepositoryProvider = Provider<NotificationsRepository>((ref) {
   return NotificationsRepository(ref.watch(apiClientProvider));
@@ -53,6 +58,28 @@ class NotificationsNotifier extends StateNotifier<NotificationsState> {
   NotificationsNotifier(this._repository) : super(const NotificationsState());
 
   final NotificationsRepository _repository;
+  Timer? _pollTimer;
+
+  /// Starts periodic silent refreshes so the list stays current while the
+  /// user has the notifications screen open.
+  void startPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer.periodic(
+      _notificationsPollInterval,
+      (_) => load(silent: true),
+    );
+  }
+
+  void stopPolling() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> load({bool resetPage = false, bool silent = false}) async {
     final query = resetPage ? state.query.copyWith(page: 1) : state.query;

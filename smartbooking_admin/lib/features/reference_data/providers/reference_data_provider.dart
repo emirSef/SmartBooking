@@ -8,6 +8,22 @@ final referenceDataRepositoryProvider = Provider<ReferenceDataRepository>((ref) 
   return ReferenceDataRepository(ref.watch(apiClientProvider));
 });
 
+/// Read-only reference data (countries + system lookups) shown on the
+/// "System Lookups" tab. Values are managed by the backend, so this is a
+/// simple fetch with no mutations.
+final systemLookupsProvider = FutureProvider.autoDispose<ReferenceLookups>((ref) async {
+  final repository = ref.watch(referenceDataRepositoryProvider);
+  final results = await Future.wait([
+    repository.getCountries(),
+    repository.getSystemLookups(),
+  ]);
+
+  return ReferenceLookups(
+    countries: results[0] as List<CountryItem>,
+    system: results[1] as SystemLookupsData,
+  );
+});
+
 class CategoriesState {
   const CategoriesState({
     this.query = const ReferenceQuery(),

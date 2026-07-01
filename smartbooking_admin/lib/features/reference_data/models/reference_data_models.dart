@@ -70,6 +70,73 @@ class CityItem {
   final bool isActive;
 }
 
+/// A single read-only system lookup value (e.g. an appointment status or role).
+/// These are managed by the backend and drive business rules, so they are shown
+/// as read-only in the admin UI.
+class SystemLookupItem {
+  const SystemLookupItem({
+    required this.id,
+    required this.name,
+    required this.code,
+    required this.isActive,
+  });
+
+  factory SystemLookupItem.fromJson(Map<String, dynamic> json) {
+    return SystemLookupItem(
+      id: json['id'] as int? ?? 0,
+      name: json['name']?.toString() ?? '',
+      code: json['code']?.toString() ?? '',
+      isActive: json['isActive'] as bool? ?? true,
+    );
+  }
+
+  final int id;
+  final String name;
+  final String code;
+  final bool isActive;
+}
+
+/// Aggregated read-only system lookups returned by `GET /api/lookups/system`.
+class SystemLookupsData {
+  const SystemLookupsData({
+    required this.appointmentStatuses,
+    required this.paymentStatuses,
+    required this.paymentMethods,
+    required this.roles,
+  });
+
+  factory SystemLookupsData.fromJson(Map<String, dynamic> json) {
+    List<SystemLookupItem> parse(String key) {
+      return (json[key] as List<dynamic>? ?? [])
+          .map((item) => SystemLookupItem.fromJson(item as Map<String, dynamic>))
+          .toList();
+    }
+
+    return SystemLookupsData(
+      appointmentStatuses: parse('appointmentStatuses'),
+      paymentStatuses: parse('paymentStatuses'),
+      paymentMethods: parse('paymentMethods'),
+      roles: parse('roles'),
+    );
+  }
+
+  final List<SystemLookupItem> appointmentStatuses;
+  final List<SystemLookupItem> paymentStatuses;
+  final List<SystemLookupItem> paymentMethods;
+  final List<SystemLookupItem> roles;
+}
+
+/// Combined read-only reference data shown on the "System Lookups" tab.
+class ReferenceLookups {
+  const ReferenceLookups({
+    required this.countries,
+    required this.system,
+  });
+
+  final List<CountryItem> countries;
+  final SystemLookupsData system;
+}
+
 class PagedReferenceItems<T> {
   const PagedReferenceItems({
     required this.items,

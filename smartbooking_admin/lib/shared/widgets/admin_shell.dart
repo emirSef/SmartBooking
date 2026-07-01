@@ -34,6 +34,7 @@ class AdminShell extends StatelessWidget {
     ShellNavItem(icon: Icons.library_books_outlined, label: 'Reference Data'),
     ShellNavItem(icon: Icons.people_outline, label: 'Users'),
     ShellNavItem(icon: Icons.rate_review_outlined, label: 'Reviews'),
+    ShellNavItem(icon: Icons.notifications_none_outlined, label: 'Notifications'),
   ];
 
   @override

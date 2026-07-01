@@ -75,6 +75,15 @@ class ReferenceDataRepository {
     }
   }
 
+  Future<SystemLookupsData> getSystemLookups() async {
+    try {
+      final response = await _apiClient.get<Map<String, dynamic>>('/api/lookups/system');
+      return SystemLookupsData.fromJson(response.data ?? {});
+    } on DioException catch (error) {
+      throw _mapDioError(error, fallback: 'Failed to load system lookups.');
+    }
+  }
+
   Future<List<CountryItem>> getCountries() async {
     try {
       final response = await _apiClient.get<List<dynamic>>('/api/cities/countries');

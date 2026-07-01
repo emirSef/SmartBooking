@@ -32,6 +32,8 @@ const _adminRoutes = [
 
   '/reviews',
 
+  '/notifications',
+
 ];
 
 
@@ -183,6 +185,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/reviews',
 
         builder: (context, state) => const ReviewsShellPage(),
+
+      ),
+
+      GoRoute(
+
+        path: '/notifications',
+
+        builder: (context, state) => const NotificationsShellPage(),
 
       ),
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/app_globals.dart';
 import 'core/routing/app_router.dart';
 import 'core/stripe/stripe_config.dart';
 import 'core/theme/app_theme.dart';
@@ -17,6 +18,7 @@ class SmartBookingMobileApp extends ConsumerWidget {
       title: 'SmartBooking',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
+      scaffoldMessengerKey: rootScaffoldMessengerKey,
       routerConfig: router,
     );
   }

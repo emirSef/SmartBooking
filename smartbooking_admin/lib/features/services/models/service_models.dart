@@ -10,9 +10,11 @@ class ServiceItem {
     required this.isActive,
     required this.averageRating,
     required this.reviewCount,
+    this.imageUrl,
   });
 
   factory ServiceItem.fromJson(Map<String, dynamic> json) {
+    final rawImageUrl = json['imageUrl']?.toString().trim();
     return ServiceItem(
       id: json['id']?.toString() ?? '',
       serviceCategoryId: json['serviceCategoryId']?.toString() ?? '',
@@ -24,6 +26,7 @@ class ServiceItem {
       isActive: json['isActive'] as bool? ?? true,
       averageRating: (json['averageRating'] as num?)?.toDouble(),
       reviewCount: json['reviewCount'] as int? ?? 0,
+      imageUrl: (rawImageUrl == null || rawImageUrl.isEmpty) ? null : rawImageUrl,
     );
   }
 
@@ -37,6 +40,7 @@ class ServiceItem {
   final bool isActive;
   final double? averageRating;
   final int reviewCount;
+  final String? imageUrl;
 }
 
 class ServiceCategoryItem {
@@ -164,6 +168,7 @@ class ServiceFormData {
     required this.price,
     required this.durationMinutes,
     required this.isActive,
+    this.imageUrl,
   });
 
   final String name;
@@ -172,8 +177,10 @@ class ServiceFormData {
   final double price;
   final int durationMinutes;
   final bool isActive;
+  final String? imageUrl;
 
   Map<String, dynamic> toJson() {
+    final trimmedImageUrl = imageUrl?.trim();
     return {
       'name': name.trim(),
       'description': description.trim(),
@@ -181,6 +188,8 @@ class ServiceFormData {
       'price': price,
       'durationMinutes': durationMinutes,
       'isActive': isActive,
+      'imageUrl':
+          (trimmedImageUrl == null || trimmedImageUrl.isEmpty) ? null : trimmedImageUrl,
     };
   }
 

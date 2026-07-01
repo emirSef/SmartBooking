@@ -44,6 +44,18 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     }
   }
 
+  void _printPdf(ReportsState state, ReportsNotifier notifier) {
+    switch (state.activeReport) {
+      case ReportType.revenue:
+        notifier.printRevenuePdf();
+      case ReportType.appointments:
+      case ReportType.technicianPerformance:
+      case ReportType.servicePopularity:
+      case null:
+        notifier.printAppointmentsPdf();
+    }
+  }
+
   void _generateReport(ReportsNotifier notifier, ReportsState state) {
     final type = state.activeReport ?? ReportType.appointments;
     notifier.viewReport(type);
@@ -123,7 +135,8 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
     final state = ref.watch(reportsProvider);
     final notifier = ref.read(reportsProvider.notifier);
     final dashboardState = ref.watch(dashboardProvider);
-    final isBusy = state.isLoadingReport || state.isDownloadingPdf;
+    final isBusy =
+        state.isLoadingReport || state.isDownloadingPdf || state.isPreparingPrint;
 
     if (state.isInitializing && state.services.isEmpty) {
       return const AdminPageLayout(
@@ -156,6 +169,7 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               _ReportsPageHeader(
                 isBusy: isBusy,
                 onExportPdf: () => _exportPdf(state, notifier),
+                onPrintPdf: () => _printPdf(state, notifier),
                 onGenerateReport: () => _generateReport(notifier, state),
               ),
               const SizedBox(height: 20),
@@ -277,22 +291,22 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> {
               ),
             ],
           ),
-          if (state.isDownloadingPdf)
-            const Positioned(
+          if (state.isDownloadingPdf || state.isPreparingPrint)
+            Positioned(
               top: 0,
               right: 0,
               child: AppCard(
-                padding: EdgeInsets.all(12),
+                padding: const EdgeInsets.all(12),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(
+                    const SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     ),
-                    SizedBox(width: 10),
-                    Text('Saving PDF...'),
+                    const SizedBox(width: 10),
+                    Text(state.isPreparingPrint ? 'Preparing print...' : 'Saving PDF...'),
                   ],
                 ),
               ),
@@ -307,11 +321,13 @@ class _ReportsPageHeader extends StatelessWidget {
   const _ReportsPageHeader({
     required this.isBusy,
     required this.onExportPdf,
+    required this.onPrintPdf,
     required this.onGenerateReport,
   });
 
   final bool isBusy;
   final VoidCallback onExportPdf;
+  final VoidCallback onPrintPdf;
   final VoidCallback onGenerateReport;
 
   @override
@@ -353,6 +369,17 @@ class _ReportsPageHeader extends StatelessWidget {
                 onPressed: isBusy ? null : onExportPdf,
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 18),
                 label: const Text('Export PDF'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.primaryBlue,
+                  side: const BorderSide(color: AppTheme.primaryBlue),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                  minimumSize: const Size(0, 44),
+                ),
+              ),
+              OutlinedButton.icon(
+                onPressed: isBusy ? null : onPrintPdf,
+                icon: const Icon(Icons.print_outlined, size: 18),
+                label: const Text('Print PDF'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppTheme.primaryBlue,
                   side: const BorderSide(color: AppTheme.primaryBlue),
